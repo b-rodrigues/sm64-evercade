@@ -1,0 +1,15 @@
+# Nintendo game data must stay local.
+*.z64
+*.n64
+*.v64
+baserom*
+/assets/
+/sound/samples/
+/textures/
+
+# Build output
+/build/
+/result
+/result-*
+/.direnv/
+/eversdk-build/
