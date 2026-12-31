@@ -1,0 +1,92 @@
+# Desktop and Evercade VS-R build rules, included from Makefile when TARGET_EVERCADE=1.
+#
+#   make TARGET_EVERCADE=1                 desktop Linux build (SDL2 + OpenGL ES 2)
+#   make TARGET_EVERCADE=1 EVERCADE=1      cross build with the EverSDK armhf toolchain
+#
+# EVERSDK must point at a built EverSDK (the flake package .#eversdk) for EVERCADE=1.
+
+BUILD_DIR := $(BUILD_DIR_BASE)/$(VERSION)_evercade
+EXE := $(BUILD_DIR)/$(TARGET)
+ALL_DIRS += $(BUILD_DIR) $(addprefix $(BUILD_DIR)/,src/pc/evercade src/pc/evercade/gfx src/pc/evercade/audio src/pc/evercade/controller)
+
+EVERCADE_PLATFORM_SRC := \
+  src/pc/evercade/pc_main_evercade.c \
+  src/pc/evercade/ultra_evercade.c \
+  src/pc/evercade/sh4zam_portable.c \
+  src/pc/evercade/gfx/gfx_pc.c \
+  src/pc/evercade/gfx/gfx_cc.c \
+  src/pc/evercade/gfx/gfx_opengl.c \
+  src/pc/evercade/gfx/gfx_sdl2.c \
+  src/pc/evercade/audio/audio_sdl.c \
+  src/pc/evercade/controller/controller_sdl.c \
+  src/pc/evercade/controller/controller_entry_point.c
+
+EVERCADE_EXCLUDED_SRC := \
+  src/pc/pc_main.c \
+  src/pc/ultra_reimplementation.c \
+  src/pc/gfx/gfx_cc.c \
+  src/pc/gfx/gfx_dc.c \
+  src/pc/gfx/gfx_pvr.c \
+  src/pc/gfx/gfx_retro_dc.c \
+  src/pc/gfx/ram.c \
+  src/pc/audio/audio_dc.c \
+  src/pc/audio/dc_audio_kos.c \
+  src/pc/controller/controller_dc.c \
+  src/pc/controller/controller_entry_point.c \
+  src/audio/aica_synth.c
+
+C_FILES := $(filter-out $(EVERCADE_EXCLUDED_SRC),$(C_FILES)) $(EVERCADE_PLATFORM_SRC)
+O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
+           $(foreach file,$(CXX_FILES),$(BUILD_DIR)/$(file:.cpp=.o)) \
+           $(foreach file,$(S_FILES),$(BUILD_DIR)/$(file:.s=.o)) \
+           $(foreach file,$(GENERATED_C_FILES),$(file:.c=.o))
+
+ifeq ($(EVERCADE),1)
+  ifeq ($(EVERSDK),)
+    $(error EVERCADE=1 needs EVERSDK=/path/to/built/EverSDK)
+  endif
+  CROSS := $(EVERSDK)/toolchain/bin/arm-linux-gnueabihf-
+  CC := $(CROSS)gcc
+  LD := $(CC)
+  EVERCADE_SYSROOT := $(EVERSDK)/toolchain/arm-linux-gnueabihf/sysroot
+  EVERCADE_SDL_CFLAGS := $(shell $(EVERSDK)/toolchain/bin/arm-linux-gnueabihf-pkg-config --cflags sdl2 2>/dev/null)
+  ifeq ($(EVERCADE_SDL_CFLAGS),)
+    EVERCADE_SDL_CFLAGS := -I$(EVERCADE_SYSROOT)/usr/include/SDL2 -I$(EVERCADE_SYSROOT)/usr/include
+  endif
+  PLATFORM_CFLAGS := -DTARGET_EVERCADE -DTARGET_LINUX -DNO_SEGMENTED_MEMORY -DUSE_GLES -O2 -fsigned-char
+  PLATFORM_LDFLAGS := -lm -lpthread -L$(EVERCADE_SYSROOT)/usr/lib -lSDL2 -lGLESv2
+  GFX_CFLAGS := -DENABLE_OPENGL $(EVERCADE_SDL_CFLAGS)
+else
+  PLATFORM_CFLAGS := -DTARGET_EVERCADE -DTARGET_LINUX -DNO_SEGMENTED_MEMORY -DUSE_GLES -O2
+  PLATFORM_LDFLAGS := -lm -lpthread -no-pie
+  GFX_CFLAGS := -DENABLE_OPENGL $(shell pkg-config --cflags sdl2)
+  GFX_LDFLAGS := $(shell pkg-config --libs sdl2) -lGLESv2
+endif
+
+# The portable sh4zam replacement must be found before include/sh4zam.h.
+INCLUDE_CFLAGS := -I src/pc/evercade/include -I src/pc/evercade -I src/pc/evercade/gfx -I src/pc -I include -I $(BUILD_DIR) -I $(BUILD_DIR)/include -I src -I .
+
+CFLAGS := $(OPT_FLAGS) $(INCLUDE_CFLAGS) -D_LANGUAGE_C $(VERSION_CFLAGS) $(MATCH_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) $(GRUCODE_CFLAGS) -fno-strict-aliasing -fwrapv -fno-pic -fno-pie
+CC_CHECK := $(CC) -fsyntax-only -fsigned-char $(INCLUDE_CFLAGS) -Wall -Wextra -Wno-format-security -D_LANGUAGE_C $(VERSION_CFLAGS) $(MATCH_CFLAGS) $(PLATFORM_CFLAGS) $(GFX_CFLAGS) $(GRUCODE_CFLAGS)
+LDFLAGS := $(PLATFORM_LDFLAGS) $(GFX_LDFLAGS)
+
+# BUILD_DIR changed after these lists were expanded, so rebuild them.
+GENERATED_C_FILES := $(BUILD_DIR)/assets/mario_anim_data.c $(BUILD_DIR)/assets/demo_data.c \
+  $(addprefix $(BUILD_DIR)/bin/,$(addsuffix _skybox.c,$(notdir $(basename $(wildcard textures/skyboxes/*.png)))))
+MIO0_DIR := $(BUILD_DIR)/bin
+SOUND_BIN_DIR := $(BUILD_DIR)/sound
+MIO0_FILES := $(addprefix $(MIO0_DIR)/,$(addsuffix .mio0,$(SEGMENTS))) $(addprefix $(BUILD_DIR)/actors/,$(addsuffix .mio0,$(ACTOR_GROUPS))) $(addprefix $(BUILD_DIR)/levels/,$(addsuffix .mio0,$(LEVEL_FILES)))
+SOUND_OBJ_FILES := $(SOUND_BIN_DIR)/sound_data.o
+O_FILES := $(foreach file,$(C_FILES),$(BUILD_DIR)/$(file:.c=.o)) \
+           $(foreach file,$(CXX_FILES),$(BUILD_DIR)/$(file:.cpp=.o)) \
+           $(foreach file,$(S_FILES),$(BUILD_DIR)/$(file:.s=.o)) \
+           $(foreach file,$(GENERATED_C_FILES),$(file:.c=.o))
+ULTRA_O_FILES := $(foreach file,$(ULTRA_C_FILES),$(BUILD_DIR)/$(file:.c=.o))
+GODDARD_O_FILES := $(foreach file,$(GODDARD_C_FILES),$(BUILD_DIR)/$(file:.c=.o))
+ALL_DIRS += $(SOUND_BIN_DIR) $(SOUND_BIN_DIR)/sequences/$(VERSION) $(BUILD_DIR)/assets
+SOUND_SEQUENCE_FILES := $(wildcard sound/sequences/$(VERSION)/*.m64) \
+    $(wildcard sound/sequences/*.m64) \
+    $(foreach file,$(wildcard sound/sequences/$(VERSION)/*.s),$(BUILD_DIR)/$(file:.s=.m64)) \
+    $(foreach file,$(wildcard sound/sequences/*.s),$(BUILD_DIR)/$(file:.s=.m64))
+SOUND_SAMPLE_TABLES := $(foreach file,$(SOUND_SAMPLE_AIFFS),$(BUILD_DIR)/$(file:.aiff=.table))
+SOUND_SAMPLE_AIFCS := $(foreach file,$(SOUND_SAMPLE_AIFFS),$(BUILD_DIR)/$(file:.aiff=.aifc))

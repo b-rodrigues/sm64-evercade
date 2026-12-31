@@ -13,3 +13,10 @@ baserom*
 /result-*
 /.direnv/
 /eversdk-build/
+
+# Build output inside the vendored source
+vendor/sm64-dc/build/
+vendor/sm64-dc/sm64_save_file.bin
+vendor/sm64-dc/sm64config.txt
+vendor/sm64-dc/tools/audiofile/*.o
+vendor/sm64-dc/tools/audiofile/*.a
