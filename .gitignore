@@ -3,6 +3,7 @@
 *.n64
 *.v64
 baserom*
+/rom/
 /assets/
 /sound/samples/
 /textures/
