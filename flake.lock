@@ -1,0 +1,62 @@
+{
+  "nodes": {
+    "eversdk": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1761380757,
+        "narHash": "sha256-lEvVGza67okjquU50Wk0SHRHz6r+UYTbG7ZKrJjXQZ0=",
+        "owner": "JohnnyonFlame",
+        "repo": "EverSDK",
+        "rev": "31c85e0cf43a637ce7fd4d8227dbbac79fb7c2b9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "JohnnyonFlame",
+        "repo": "EverSDK",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1798585937,
+        "narHash": "sha256-cFFBlN1oB3vUYCTO5xXnLITRXejvLt/Nu7qx63hJFRs=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "0a961f2ba865a8881a7689536f72d7a37a9b0c9b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "eversdk": "eversdk",
+        "nixpkgs": "nixpkgs",
+        "sm64-dc": "sm64-dc"
+      }
+    },
+    "sm64-dc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1787572945,
+        "narHash": "sha256-ZggbvGewMt1+qWu83X+yIhTxFDqh1VzwDCcPKc2c01Q=",
+        "owner": "jnmartin84",
+        "repo": "sm64-dc",
+        "rev": "6be7a000677e5237e1687d94553962811df5da34",
+        "type": "github"
+      },
+      "original": {
+        "owner": "jnmartin84",
+        "ref": "ootpvr",
+        "repo": "sm64-dc",
+        "type": "github"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
