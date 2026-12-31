@@ -28,74 +28,140 @@
         f nixpkgs.legacyPackages.${system} nixpkgs-cacert.legacyPackages.${system});
     in
     {
-      packages = forAllSystems (pkgs: cacertPkgs: {
-        # Builds the EverSDK armhf cross toolchain and target libraries from the
-        # pinned EverSDK source. EverSDK downloads crosstool-ng and the library
-        # sources while it builds, so this derivation needs network access and is
-        # a fixed-output derivation. The downloads are checked against the
-        # SHA-256 list inside EverSDK's wget-helper.sh.
-        eversdk = pkgs.stdenv.mkDerivation {
-          pname = "eversdk";
-          version = "31c85e0c";
-          src = eversdk;
+      packages = forAllSystems (pkgs: cacertPkgs:
+        let
+          eversdk-tarballs = pkgs.stdenv.mkDerivation {
+            pname = "eversdk-tarballs";
+            version = "31c85e0c";
+            src = eversdk;
 
-          nativeBuildInputs = with pkgs; [
-            git gcc gnumake autoconf automake libtool ninja meson cmake bison flex
-            gawk gettext help2man ncurses texinfo unzip zip libffi expat patchelf
-            gperf intltool pkg-config wget curl bzip2 xz gnutar gzip patch file
-            which python3 perl rsync openssl go cacertPkgs.cacert
-          ];
+            nativeBuildInputs = with pkgs; [
+              gcc gnumake autoconf automake libtool bison flex gawk gettext
+              help2man ncurses texinfo unzip wget bzip2 xz gnutar gzip patch
+              file which python3 perl cacertPkgs.cacert
+            ];
 
-          outputHashMode = "recursive";
-          outputHashAlgo = "sha256";
-          outputHash = "sha256-MreUW3k16NDweHvE6WfTV9TgMAvNHBpaMT4j0UhWs7g=";
+            outputHashMode = "recursive";
+            outputHashAlgo = "sha256";
+            outputHash = "sha256-U2BEbtNY6OJKT0U7P672Ee2XvyS+MESr7D/NNw2UJ1w=";
 
-          # EverSDK has its own shell-script build, not a configure/meson project.
-          dontConfigure = true;
-          # The output is an armhf sysroot; the host fixup phase (patchelf/strip)
-          # cannot handle cross-architecture binaries and rejects /build rpaths.
-          dontFixup = true;
-          # GCC 11's libcpp is not warning-clean under -Werror=format-security.
-          hardeningDisable = [ "format" ];
+            dontConfigure = true;
+            dontFixup = true;
+            hardeningDisable = [ "format" ];
 
-          buildPhase = ''
-            runHook preBuild
-            # crosstool-ng refuses to run when CC is set, and the Nix gcc wrapper sets it.
-            unset CC CXX LD
-            # Nix adds -rpath $out/lib to NIX_LDFLAGS and an output-derived
-            # -frandom-seed to NIX_CFLAGS_COMPILE. Host tools built during the
-            # toolchain stage would embed them, making the output depend on its
-            # own store path (and thus its fixed-output hash).
-            export NIX_LDFLAGS="$(printf '%s' "$NIX_LDFLAGS" | sed -e "s|-rpath $out/lib64||g" -e "s|-rpath $out/lib||g" -e "s|-rpath $out||g")"
-            export NIX_CFLAGS_COMPILE="$(printf '%s' "$NIX_CFLAGS_COMPILE" | sed -e "s|-frandom-seed=[^ ]*|-frandom-seed=eversdk|g")"
-            # Keep the build reproducible for the fixed-output hash.
-            export SOURCE_DATE_EPOCH=1
-            export TZ=UTC
-            export LC_ALL=C
-            export PYTHONHASHSEED=0
-            export PYTHONDONTWRITEBYTECODE=1
-            # The Nix compiler wrapper's hardening flags (-Werror=format-security)
-            # break the host build of GCC 11's libcpp, which is not warning-clean.
-            export NIX_HARDENING_ENABLE=""
-            export NIX_HARDENING_ENABLE_x86_64_unknown_linux_gnu=""
-            export HOME="$TMPDIR"
-            # The EverSDK scripts install into $TOOLCHAIN (build-sdk.sh sets this).
-            export TOOLCHAIN="$PWD/toolchain"
-            # The sandbox has no system trust store; point every downloader at cacert.
-            export SSL_CERT_FILE="${cacertPkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
-            export NIX_SSL_CERT_FILE="$SSL_CERT_FILE"
-            export CURL_CA_BUNDLE="$SSL_CERT_FILE"
-            export GIT_SSL_CAINFO="$SSL_CERT_FILE"
-            printf 'ca_certificate = %s\n' "$SSL_CERT_FILE" > "$TMPDIR/wgetrc"
-            export WGETRC="$TMPDIR/wgetrc"
-            # The scripts hard-code /bin/bash, which does not exist in the sandbox.
-            patchShebangs --build .
-            # Nix's glibc has no static libc.a, so build cross-gdb dynamically.
-            sed -i 's/^CT_GDB_CROSS_STATIC=y/# CT_GDB_CROSS_STATIC is not set/' templates/crosstool-config
-            # CMake 3.22 (Ubuntu 22.04) tolerated an unnormalised CMAKE_SYSROOT;
-            # CMake 3.24 does not. Normalise it and also set CMAKE_FIND_ROOT_PATH,
-            # which CMake 3.24 requires for find_* with root modes set to ONLY.
-            cat > fix-armhf-cmake.py <<'PY'
+            buildPhase = ''
+              runHook preBuild
+              unset CC CXX LD
+              export SOURCE_DATE_EPOCH=1
+              export TZ=UTC
+              export LC_ALL=C
+              export NIX_HARDENING_ENABLE=""
+              export NIX_HARDENING_ENABLE_x86_64_unknown_linux_gnu=""
+              export HOME="$TMPDIR"
+              export SSL_CERT_FILE="${cacertPkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+              export NIX_SSL_CERT_FILE="$SSL_CERT_FILE"
+              export CURL_CA_BUNDLE="$SSL_CERT_FILE"
+              printf 'ca_certificate = %s\n' "$SSL_CERT_FILE" > "$TMPDIR/wgetrc"
+              export WGETRC="$TMPDIR/wgetrc"
+
+              patchShebangs --build .
+              mkdir -p dl pkg "$HOME/src"
+
+              python3 - <<'PY'
+import glob, re, subprocess
+seen = set()
+for script in sorted(glob.glob("toolchain-scripts/*.sh") + glob.glob("lib-scripts/*.sh")):
+    text = open(script).read()
+    for m in re.finditer(r'\./wget-helper\.sh\s+"([^"]+)"\s+"([^"]+)"', text):
+        fn, url = m.group(1), m.group(2)
+        if fn not in seen:
+            seen.add(fn)
+            subprocess.check_call(["./wget-helper.sh", fn, url])
+PY
+
+              tar xf dl/crosstool-ng-1.26.0.tar.xz -C pkg/
+              sed -E "s:CT_PREFIX_DIR=\"(.*)\":CT_PREFIX_DIR=\"$TMPDIR/unused-prefix\":" templates/crosstool-config > pkg/crosstool-ng-1.26.0/.config
+              (
+                cd pkg/crosstool-ng-1.26.0
+                ./configure --enable-local
+                make -j$(nproc)
+                ./ct-ng source
+              )
+              runHook postBuild
+            '';
+
+            installPhase = ''
+              runHook preInstall
+              mkdir -p $out/dl $out/ct-ng-src
+              cp dl/* $out/dl/
+              cp "$HOME/src"/* $out/ct-ng-src/
+              runHook postInstall
+            '';
+          };
+        in
+        {
+          inherit eversdk-tarballs;
+
+          # Builds the EverSDK armhf cross toolchain and target libraries offline
+          # using the pre-fetched tarballs from eversdk-tarballs. Building in a
+          # normal (non-FOD) derivation allows host tools to reference Nix store
+          # libraries (glibc, libstdc++, expat, python3, etc.) and sets the real
+          # $out/toolchain prefix directly.
+          eversdk = pkgs.stdenv.mkDerivation {
+            pname = "eversdk";
+            version = "31c85e0c";
+            src = eversdk;
+
+            nativeBuildInputs = with pkgs; [
+              git gcc gnumake autoconf automake libtool ninja meson cmake bison flex
+              gawk gettext help2man ncurses texinfo unzip zip libffi expat patchelf
+              gperf intltool pkg-config wget curl bzip2 xz gnutar gzip patch file
+              which python3 perl rsync openssl go
+            ];
+
+            # EverSDK has its own shell-script build, not a configure/meson project.
+            dontConfigure = true;
+            # The output is an armhf sysroot; the host fixup phase (patchelf/strip)
+            # cannot handle cross-architecture binaries.
+            dontFixup = true;
+            # GCC 11's libcpp is not warning-clean under -Werror=format-security.
+            hardeningDisable = [ "format" ];
+
+            buildPhase = ''
+              runHook preBuild
+              # crosstool-ng refuses to run when CC is set, and the Nix gcc wrapper sets it.
+              unset CC CXX LD
+              export NIX_LDFLAGS="$(printf '%s' "$NIX_LDFLAGS" | sed -e "s|-rpath $out/lib64||g" -e "s|-rpath $out/lib||g" -e "s|-rpath $out||g")"
+              export NIX_CFLAGS_COMPILE="$(printf '%s' "$NIX_CFLAGS_COMPILE" | sed -e "s|-frandom-seed=[^ ]*|-frandom-seed=eversdk|g")"
+              export SOURCE_DATE_EPOCH=1
+              export TZ=UTC
+              export LC_ALL=C
+              export PYTHONHASHSEED=0
+              export PYTHONDONTWRITEBYTECODE=1
+              # The Nix compiler wrapper's hardening flags (-Werror=format-security)
+              # break the host build of GCC 11's libcpp, which is not warning-clean.
+              export NIX_HARDENING_ENABLE=""
+              export NIX_HARDENING_ENABLE_x86_64_unknown_linux_gnu=""
+              export HOME="$TMPDIR"
+              # Install directly into $out/toolchain so prefix paths and symlinks
+              # resolve to the final Nix store path.
+              export TOOLCHAIN="$out/toolchain"
+              mkdir -p "$TOOLCHAIN" dl "$HOME/src"
+              cp ${eversdk-tarballs}/dl/* dl/
+              cp ${eversdk-tarballs}/ct-ng-src/* "$HOME/src/"
+              chmod u+w dl/* "$HOME/src"/*
+
+              # The scripts hard-code /bin/bash, which does not exist in the sandbox.
+              patchShebangs --build .
+              # Nix's glibc has no static libc.a, so build cross-gdb dynamically,
+              # and force crosstool-ng to use only the pre-fetched tarballs offline.
+              sed -i 's/^CT_GDB_CROSS_STATIC=y/# CT_GDB_CROSS_STATIC is not set/' templates/crosstool-config
+              sed -i 's/^# CT_FORBID_DOWNLOAD is not set/CT_FORBID_DOWNLOAD=y/' templates/crosstool-config
+
+              # CMake 3.22 (Ubuntu 22.04) tolerated an unnormalised CMAKE_SYSROOT;
+              # CMake 3.24 does not. Normalise it and also set CMAKE_FIND_ROOT_PATH,
+              # which CMake 3.24 requires for find_* with root modes set to ONLY.
+              cat > fix-armhf-cmake.py <<'PY'
 p = "templates/armhf.cmake"
 s = open(p).read()
 old = "SET(CMAKE_SYSROOT      ''${GCC_DIR}/../arm-linux-gnueabihf/sysroot)"
@@ -105,14 +171,13 @@ s = s.replace(old, new)
 s += chr(10) + "SET(CMAKE_FIND_ROOT_PATH ''${CMAKE_SYSROOT})" + chr(10)
 open(p, "w").write(s)
 PY
-            python3 fix-armhf-cmake.py
-            # (Host pkg-config metadata is kept out of target builds by wrapping
-            # the toolchain's arm-linux-gnueabihf-pkg-config after the toolchain step.)
-            # Tarballs downloaded during the build contain scripts with
-            # /usr/bin/env and /bin/bash shebangs, which the sandbox lacks.
-            # Wrap tar so every extraction gets its shebangs rewritten.
-            mkdir -p "$TMPDIR/bin"
-            cat > "$TMPDIR/bin/fix-shebangs.py" <<'PY'
+              python3 fix-armhf-cmake.py
+
+              # Tarballs extracted during the build contain scripts with
+              # /usr/bin/env and /bin/bash shebangs, which the sandbox lacks.
+              # Wrap tar so every extraction gets its shebangs rewritten.
+              mkdir -p "$TMPDIR/bin"
+              cat > "$TMPDIR/bin/fix-shebangs.py" <<'PY'
 import os, shutil, sys
 root = sys.argv[1]
 for dirpath, dirnames, filenames in os.walk(root):
@@ -152,7 +217,7 @@ for dirpath, dirnames, filenames in os.walk(root):
         except Exception:
             pass
 PY
-            cat > "$TMPDIR/bin/tar" <<'SH'
+              cat > "$TMPDIR/bin/tar" <<'SH'
 #!/bin/sh
 ${pkgs.gnutar}/bin/tar "$@"
 st=$?
@@ -161,11 +226,12 @@ if [ $st -eq 0 ] && [ -d pkg ]; then
 fi
 exit $st
 SH
-            chmod +x "$TMPDIR/bin/tar"
-            export PATH="$TMPDIR/bin:$PATH"
-            # Linux 4.4's kbuild calls /bin/pwd, which the sandbox does not have.
-            # Hook crosstool-ng's kernel extract step to rewrite it to `pwd`.
-            cat > fix-linux-pwd.py <<'PY'
+              chmod +x "$TMPDIR/bin/tar"
+              export PATH="$TMPDIR/bin:$PATH"
+
+              # Linux 4.4's kbuild calls /bin/pwd, which the sandbox does not have.
+              # Hook crosstool-ng's kernel extract step to rewrite it to `pwd`.
+              cat > fix-linux-pwd.py <<'PY'
 import sys
 p = sys.argv[1]
 out = []
@@ -175,7 +241,7 @@ for line in open(p).read().splitlines():
         out.append("    sed -i 's:/bin/pwd:pwd:g' Makefile scripts/gdb/linux/Makefile")
 open(p, "w").write(chr(10).join(out) + chr(10))
 PY
-            python3 - <<'PY'
+              python3 - <<'PY'
 p = "toolchain-scripts/crosstool-ng.sh"
 out = []
 for line in open(p).read().splitlines():
@@ -184,62 +250,40 @@ for line in open(p).read().splitlines():
         out.append("python3 fix-linux-pwd.py pkg/crosstool-ng-1.26.0/scripts/build/kernel/linux.sh")
 open(p, "w").write(chr(10).join(out) + chr(10))
 PY
-            bash -e ./build-toolchain.sh
-            # The host PKG_CONFIG_PATH from Nix's setup hook must not leak into
-            # armhf target builds; the host wayland build still needs it.
-            mv "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config" "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config-real"
-            cat > "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config" <<'SH'
+
+              bash -e ./build-toolchain.sh
+
+              # The host PKG_CONFIG_PATH from Nix's setup hook must not leak into
+              # armhf target builds; the host wayland build still needs it.
+              mv "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config" "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config-real"
+              cat > "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config" <<'SH'
 #!/bin/sh
 unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR
 exec "$(dirname "$0")/arm-linux-gnueabihf-pkg-config-real" "$@"
 SH
-            chmod +x "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config"
-            bash -e ./build-libs.sh
-            # Some static archives record member timestamps; normalise them.
-            python3 - <<'PY'
-import os
-MAGIC = b"!<arch>" + bytes([10])
-for dp, dn, fn in os.walk("toolchain"):
-    for f in fn:
-        if not f.endswith(".a"):
-            continue
-        p = os.path.join(dp, f)
-        try:
-            with open(p, "r+b") as fh:
-                data = fh.read()
-                if not data.startswith(MAGIC):
-                    continue
-                pos = 8
-                while pos + 60 <= len(data):
-                    hdr = data[pos:pos+60]
-                    if hdr[58:60] != b"`" + bytes([10]):
-                        break
-                    size = int(hdr[48:58].decode("ascii").strip() or "0")
-                    zero12 = b"0" + b" " * 11
-                    zero6 = b"0" + b" " * 5
-                    if hdr[16:28] != zero12 or hdr[28:34] != zero6 or hdr[34:40] != zero6:
-                        fh.seek(pos + 16)
-                        fh.write(zero12 + zero6 + zero6)
-                    pos += 60 + size
-                    if pos % 2:
-                        pos += 1
-        except Exception:
-            pass
-PY
-            runHook postBuild
-          '';
+              chmod +x "$TOOLCHAIN/bin/arm-linux-gnueabihf-pkg-config"
 
-          installPhase = ''
-            runHook preInstall
-            mkdir -p $out
-            cp -r toolchain $out/toolchain
-            cp -r templates $out/templates
-            # Build log contains timings and build-path noise; not part of the SDK.
-            rm -f $out/toolchain/build.log.bz2
-            runHook postInstall
-          '';
-        };
-      });
+              # Disable libzip HTML docs so parallel make does not race.
+              python3 - <<'PY'
+p = "lib-scripts/libzip.sh"
+s = open(p).read()
+old = "-DENABLE_COMMONCRYPTO=OFF"
+assert s.count(old) == 2, f"expected 2 occurrences in {p}"
+open(p, "w").write(s.replace(old, old + " -DBUILD_DOC=OFF"))
+PY
+              bash -e ./build-libs.sh
+              runHook postBuild
+            '';
+
+            installPhase = ''
+              runHook preInstall
+              cp -r templates $out/templates
+              rm -f $out/toolchain/build.log.bz2
+              chmod -R go-w $out
+              runHook postInstall
+            '';
+          };
+        });
 
       devShells = forAllSystems (pkgs: cacertPkgs: {
         default = pkgs.mkShell {
