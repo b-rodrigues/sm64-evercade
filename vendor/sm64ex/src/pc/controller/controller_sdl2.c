@@ -39,6 +39,10 @@ static bool init_ok;
 static bool haptics_enabled;
 static SDL_GameController *sdl_cntrl;
 static SDL_Haptic *sdl_haptic;
+#ifdef TARGET_EVERCADE
+static SDL_Joystick *raw_joy;
+static int raw_joy_instance = -1;
+#endif
 
 static u32 num_joy_binds = 0;
 static u32 num_mouse_binds = 0;
@@ -178,6 +182,24 @@ static void controller_sdl_read(OSContPad *pad) {
 
     SDL_GameControllerUpdate();
 
+#ifdef TARGET_EVERCADE
+    static int last_num_joys = -1;
+    const int num_joys = SDL_NumJoysticks();
+    if (num_joys != last_num_joys) {
+        last_num_joys = num_joys;
+        SDL_Log("[evercade] SDL_NumJoysticks() = %d", num_joys);
+        for (int i = 0; i < num_joys; i++) {
+            char guid_str[64] = { 0 };
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid_str, sizeof(guid_str));
+            SDL_Log("[evercade] joy %d: name='%s' guid=%s is_gc=%d",
+                    i,
+                    SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "(null)",
+                    guid_str,
+                    (int) SDL_IsGameController(i));
+        }
+    }
+#endif
+
     if (sdl_cntrl != NULL && !SDL_GameControllerGetAttached(sdl_cntrl)) {
         SDL_HapticClose(sdl_haptic);
         SDL_GameControllerClose(sdl_cntrl);
@@ -190,12 +212,74 @@ static void controller_sdl_read(OSContPad *pad) {
             if (SDL_IsGameController(i)) {
                 sdl_cntrl = SDL_GameControllerOpen(i);
                 if (sdl_cntrl != NULL) {
+#ifdef TARGET_EVERCADE
+                    if (raw_joy != NULL) {
+                        SDL_JoystickClose(raw_joy);
+                        raw_joy = NULL;
+                        raw_joy_instance = -1;
+                    }
+#endif
                     sdl_haptic = controller_sdl_init_haptics(i);
                     break;
                 }
             }
         }
         if (sdl_cntrl == NULL) {
+#ifdef TARGET_EVERCADE
+            if (raw_joy != NULL && !SDL_JoystickGetAttached(raw_joy)) {
+                SDL_JoystickClose(raw_joy);
+                raw_joy = NULL;
+                raw_joy_instance = -1;
+            }
+            if (raw_joy == NULL && SDL_NumJoysticks() > 0) {
+                raw_joy = SDL_JoystickOpen(0);
+                if (raw_joy != NULL) {
+                    raw_joy_instance = SDL_JoystickInstanceID(raw_joy);
+                    SDL_Log("[evercade] opened fallback raw joystick '%s' (btns=%d axes=%d hats=%d)",
+                            SDL_JoystickName(raw_joy) ? SDL_JoystickName(raw_joy) : "(null)",
+                            SDL_JoystickNumButtons(raw_joy),
+                            SDL_JoystickNumAxes(raw_joy),
+                            SDL_JoystickNumHats(raw_joy));
+                }
+            }
+            if (raw_joy != NULL) {
+                static u8 prev_btns[64];
+                static u8 prev_hats[16];
+                static s8 prev_axes[16];
+                static int prev_joy_id = -1;
+                const int nbtns = SDL_JoystickNumButtons(raw_joy);
+                const int nhats = SDL_JoystickNumHats(raw_joy);
+                const int naxes = SDL_JoystickNumAxes(raw_joy);
+                if (prev_joy_id != raw_joy_instance) {
+                    memset(prev_btns, 0, sizeof(prev_btns));
+                    memset(prev_hats, 0, sizeof(prev_hats));
+                    memset(prev_axes, 0, sizeof(prev_axes));
+                    prev_joy_id = raw_joy_instance;
+                }
+                for (int b = 0; b < nbtns && b < (int) sizeof(prev_btns); b++) {
+                    const u8 v = SDL_JoystickGetButton(raw_joy, b);
+                    if (v != prev_btns[b]) {
+                        prev_btns[b] = v;
+                        SDL_Log("[evercade] raw_joy btn %d = %u", b, v);
+                    }
+                }
+                for (int h = 0; h < nhats && h < (int) sizeof(prev_hats); h++) {
+                    const u8 v = SDL_JoystickGetHat(raw_joy, h);
+                    if (v != prev_hats[h]) {
+                        prev_hats[h] = v;
+                        SDL_Log("[evercade] raw_joy hat %d = 0x%02x", h, v);
+                    }
+                }
+                for (int a = 0; a < naxes && a < (int) sizeof(prev_axes); a++) {
+                    const int16_t raw = SDL_JoystickGetAxis(raw_joy, a);
+                    const s8 v = (raw > 16384) ? 1 : ((raw < -16384) ? -1 : 0);
+                    if (v != prev_axes[a]) {
+                        prev_axes[a] = v;
+                        SDL_Log("[evercade] raw_joy axis %d = %d (raw=%d)", a, (int) v, (int) raw);
+                    }
+                }
+            }
+#endif
             return;
         }
     }
@@ -240,21 +324,6 @@ static void controller_sdl_read(OSContPad *pad) {
     const u32 xstick = buttons_down & STICK_XMASK;
     const u32 ystick = buttons_down & STICK_YMASK;
 #ifdef TARGET_EVERCADE
-    static int last_num_joys = -1;
-    const int num_joys = SDL_NumJoysticks();
-    if (num_joys != last_num_joys) {
-        last_num_joys = num_joys;
-        SDL_Log("[evercade] SDL_NumJoysticks() = %d", num_joys);
-        for (int i = 0; i < num_joys; i++) {
-            char guid_str[64] = { 0 };
-            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid_str, sizeof(guid_str));
-            SDL_Log("[evercade] joy %d: name='%s' guid=%s is_gc=%d",
-                    i,
-                    SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "(null)",
-                    guid_str,
-                    (int) SDL_IsGameController(i));
-        }
-    }
 #ifdef EVERCADE_DEVICE
     static int exit_chord_frames = 0;
     if (joy_buttons[SDL_CONTROLLER_BUTTON_BACK] && joy_buttons[SDL_CONTROLLER_BUTTON_START]) {
@@ -368,6 +437,13 @@ static u32 controller_sdl_rawkey(void) {
 
 static void controller_sdl_shutdown(void) {
     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
+#ifdef TARGET_EVERCADE
+        if (raw_joy) {
+            SDL_JoystickClose(raw_joy);
+            raw_joy = NULL;
+            raw_joy_instance = -1;
+        }
+#endif
         if (sdl_cntrl) {
             SDL_GameControllerClose(sdl_cntrl);
             sdl_cntrl = NULL;

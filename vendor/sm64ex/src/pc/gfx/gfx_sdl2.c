@@ -26,6 +26,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #include "gfx_window_manager_api.h"
@@ -159,6 +160,7 @@ static void gfx_sdl_reset_dimension_and_pos(void) {
 static void gfx_sdl_init(const char *window_title) {
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
         fprintf(stderr, "[evercade] SDL_Init(SDL_INIT_VIDEO) failed: %s\n", SDL_GetError());
+        exit(1);
     }
 
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
@@ -183,10 +185,16 @@ static void gfx_sdl_init(const char *window_title) {
     );
     if (!wnd) {
         fprintf(stderr, "[evercade] SDL_CreateWindow failed: %s\n", SDL_GetError());
+        SDL_Quit();
+        exit(1);
     }
     ctx = SDL_GL_CreateContext(wnd);
     if (!ctx) {
         fprintf(stderr, "[evercade] SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+        SDL_DestroyWindow(wnd);
+        wnd = NULL;
+        SDL_Quit();
+        exit(1);
     }
 
     SDL_GL_SetSwapInterval(configWindow.vsync);
@@ -317,6 +325,7 @@ static inline void sync_framerate_with_timer(void) {
     }
 }
 
+#ifdef TARGET_EVERCADE
 static void gfx_sdl_dump_frame_ppm(const char *path) {
     int w = 0, h = 0;
     SDL_GL_GetDrawableSize(wnd, &w, &h);
@@ -347,8 +356,10 @@ static void gfx_sdl_dump_frame_ppm(const char *path) {
     free(rgb_row);
     free(rgba);
 }
+#endif
 
 static void gfx_sdl_swap_buffers_begin(void) {
+#ifdef TARGET_EVERCADE
     static int dump_checked = 0;
     static const char *dump_path = NULL;
     static int dump_frame = 0;
@@ -384,6 +395,7 @@ static void gfx_sdl_swap_buffers_begin(void) {
             game_exit();
         }
     }
+#endif
     // Swap after we finished rendering, only if this frame wasn't dropped.
     // This will wait for vblank if vsync is enabled and then update our window with our render.
     SDL_GL_SwapWindow(wnd);

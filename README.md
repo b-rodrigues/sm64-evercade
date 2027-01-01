@@ -4,7 +4,7 @@ Native Super Mario 64 port for the Evercade VS-R.
 
 The game code is [sm64ex](https://github.com/sm64pc/sm64ex) (branch `nightly`), vendored in `vendor/sm64ex`, which already includes an SDL2 + OpenGL ES 2 (`USE_GLES`) backend, software SDL2 audio, file-based EEPROM saves, and remappable controls. The cross toolchain is [EverSDK](https://github.com/JohnnyonFlame/EverSDK).
 
-This repository does not contain a ROM or any assets extracted from one. Build the game from your own Super Mario 64 (USA) ROM, and keep that ROM and the extracted assets out of git.
+This repository contains the `sm64ex` decompilation sources, not a ROM (`*.z64`/`*.n64`/`*.v64`) or raw extracted ROM output. Supply your own Super Mario 64 (USA) ROM at build time, and keep supplied ROMs, extracted assets, and compiled game binaries out of git.
 
 ## Status
 
@@ -74,9 +74,9 @@ make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK=$PWD/result -j$(nproc
 | L2 | Z (crouch / ground pound) |
 | R2 | R (camera) |
 | Start | Start (pause) |
-| Hold Select + Start (~1.5s) | Exit game |
+| Hold Select + Start (~1.5s) | Exit game (pauses briefly before exiting) |
 
-Keyboard on desktop: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Controls can also be remapped in the in-game Options menu (`sm64config.txt`).
+Keyboard on desktop: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Standard controls can be remapped in the in-game Options menu (`sm64config.txt`); `key_walk` is configured in `sm64config.txt`.
 
 Saves go to `$HOME/.local/share/sm64ex/sm64_save_file.bin` by default, or to the directory passed with `--savepath <dir>` (e.g. `--savepath .` or `--savepath '!'`).
 

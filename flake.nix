@@ -33,7 +33,7 @@
           hardeningVar = "NIX_HARDENING_ENABLE_${builtins.replaceStrings [ "-" "." ] [ "_" "_" ] pkgs.stdenv.hostPlatform.config}";
           eversdk-tarballs = pkgs.stdenv.mkDerivation {
             pname = "eversdk-tarballs";
-            version = "31c85e0c";
+            version = eversdk.shortRev;
             src = eversdk;
 
             nativeBuildInputs = with pkgs; [
@@ -110,7 +110,7 @@ PY
           # $out/toolchain prefix directly.
           eversdk = pkgs.stdenv.mkDerivation {
             pname = "eversdk";
-            version = "31c85e0c";
+            version = eversdk.shortRev;
             src = eversdk;
 
             nativeBuildInputs = with pkgs; [
@@ -300,6 +300,7 @@ PY
               unixtools.hexdump
               patchelf
               gnutar
+              gnugrep
               gzip
               coreutils
               bash

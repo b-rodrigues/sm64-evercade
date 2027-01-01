@@ -45,7 +45,7 @@ Remaining:
    make -C vendor/sm64ex TARGET_EVERCADE=1 -j$(nproc)
    ```
 
-3. Run `./vendor/sm64ex/build/us_evercade/sm64.us.f3dex2e` (`SM64_DUMP_FRAME=120 SM64_DUMP_PATH=shot.ppm SM64_DUMP_EXIT=1` captures a PPM frame dump for packaging artwork).
+3. Run `./vendor/sm64ex/build/us_evercade/sm64.us.f3dex2e` (`SM64_SCREENSHOT_FRAME=120 SM64_SCREENSHOT_PATH=shot.ppm SM64_SCREENSHOT_EXIT=1` captures a PPM frame dump for packaging artwork).
 
 ## Step 6. VS-R d-pad controls (implemented)
 
@@ -66,9 +66,9 @@ Default mapping (`vendor/sm64ex/src/pc/configfile.c`, `controller_sdl2.c`):
 | L2 | Z (crouch / ground pound) |
 | R2 | R (camera) |
 | Start | Start (pause) |
-| Hold Select + Start (~1.5s) | Exit game (`EVERCADE_DEVICE`) |
+| Hold Select + Start (~1.5s) | Exit game (`EVERCADE_DEVICE`; pauses briefly before exiting) |
 
-Desktop keyboard defaults: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk (`key_walk`). Rebindable via Options menu / `sm64config.txt`.
+Desktop keyboard defaults: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk (`key_walk`). Gamepad and keyboard buttons are rebindable in the Options menu (`sm64config.txt`), except `key_walk` which must be edited in `sm64config.txt`.
 
 ## Step 7. Cross-compile and package for EverSD (implemented)
 
@@ -85,8 +85,8 @@ nix run .#package
 Only do this when the user has the device and EverSD homebrew available.
 
 1. EverSD support for the VS-R was added in November 2026. The VS family debug shell is described by EverSDK as SSH, rather than the ADB path used by the original handheld. Confirm the VS-R path before relying on it.
-2. Copy the binary and the user's ROM or extracted assets to the SD card. Do not put those assets in git.
-3. Start the game and check the title screen.
+2. Unpack `build/sm64-evercade-eversd.tar.gz` (or copy `build/eversd/game/` and `build/eversd/special/`) to the SD card root. Compiled game assets are embedded inside `special/sm64/sm64.us.f3dex2e`; do not put ROMs or compiled binaries in git.
+3. Start the game and check the title screen (and inspect `special/sm64/sm64.log` for SDL video/controller diagnostics and exit status).
 4. Check d-pad movement, jump, attack, crouch, camera, pause, sound, and that a save survives a restart.
 5. If the frame rate drops below 30 in the castle or Bob-omb Battlefield, reduce resolution or effects before changing game logic.
 

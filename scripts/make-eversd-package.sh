@@ -217,7 +217,7 @@ for name, w, h in targets:
     write_png(os.path.join(out_dir, name), w, h, make_resized(w, h))
 PY
 
-tar -C "${OUT_DIR}" -czf "${TAR_PATH}" .
+tar -C "${OUT_DIR}" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - . | gzip -n > "${TAR_PATH}"
 echo "Created EverSD launch directory: ${OUT_DIR}"
 echo "Created EverSD tarball:          ${TAR_PATH}"
 ls -lh "${TAR_PATH}" "${OUT_DIR}/game" "${OUT_DIR}/special" "${OUT_DIR}/special/sm64"
