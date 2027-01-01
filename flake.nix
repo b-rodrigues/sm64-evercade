@@ -15,13 +15,13 @@
       url = "github:JohnnyonFlame/EverSDK";
       flake = false;
     };
-    sm64-dc = {
-      url = "github:jnmartin84/sm64-dc/ootpvr";
+    sm64ex = {
+      url = "github:sm64pc/sm64ex/nightly";
       flake = false;
     };
   };
 
-  outputs = { self, nixpkgs, nixpkgs-cacert, eversdk, sm64-dc }:
+  outputs = { self, nixpkgs, nixpkgs-cacert, eversdk, sm64ex }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system:
@@ -285,54 +285,78 @@ PY
           };
         });
 
+      apps = forAllSystems (pkgs: cacertPkgs:
+        let
+          packageApp = cacertPkgs.writeShellApplication {
+            name = "sm64-evercade-package";
+            runtimeInputs = with cacertPkgs; [
+              gcc
+              gnumake
+              python3
+              unixtools.hexdump
+              patchelf
+              gnutar
+              gzip
+              coreutils
+              bash
+            ];
+            text = ''
+              if [ ! -f "flake.nix" ] || [ ! -d "vendor/sm64ex" ]; then
+                echo "Run this command from the sm64-evercade repository root." >&2
+                exit 1
+              fi
+
+              if [ ! -f "vendor/sm64ex/baserom.us.z64" ]; then
+                if [ -f "rom/Super Mario 64 (USA).z64" ]; then
+                  cp "rom/Super Mario 64 (USA).z64" "vendor/sm64ex/baserom.us.z64"
+                else
+                  echo "Missing ROM: place your USA ROM at rom/Super Mario 64 (USA).z64 or vendor/sm64ex/baserom.us.z64" >&2
+                  exit 1
+                fi
+              fi
+
+              if [ -z "''${EVERSDK:-}" ]; then
+                if [ -x "./result/toolchain/bin/arm-linux-gnueabihf-gcc" ]; then
+                  EVERSDK="$PWD/result"
+                else
+                  EVERSDK="$(nix build --no-link --print-out-paths .#eversdk)"
+                fi
+              fi
+              export EVERSDK
+
+              make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK="$EVERSDK" -j"$(nproc)"
+              exec ./scripts/make-eversd-package.sh "$@"
+            '';
+          };
+        in
+        {
+          default = {
+            type = "app";
+            program = "${packageApp}/bin/sm64-evercade-package";
+          };
+          package = {
+            type = "app";
+            program = "${packageApp}/bin/sm64-evercade-package";
+          };
+        });
+
       devShells = forAllSystems (pkgs: cacertPkgs: {
-        default = pkgs.mkShell {
-          packages = with pkgs; [
-            # Host tools used by EverSDK to build its armhf toolchain and libraries.
+        # Use the newer nixpkgs-cacert package set for the dev shell so desktop
+        # SDL2 + libglvnd match the host NixOS glibc/EGL drivers. (eversdk
+        # itself still builds with nixos-22.11 inside its own derivation.)
+        default = cacertPkgs.mkShell {
+          packages = with cacertPkgs; [
             git
             gcc
             gnumake
-            autoconf
-            automake
-            libtool
-            ninja
-            meson
             cmake
-            bison
-            flex
-            gawk
-            gettext
-            help2man
-            ncurses
-            texinfo
-            unzip
-            zip
-            libffi
-            expat
-            patchelf
-            gperf
-            intltool
             pkg-config
-            wget
-            curl
-            bzip2
-            xz
-            gnutar
-            gzip
-            patch
+            python3
+            patchelf
             file
             which
-            python3
-            perl
-            rsync
-            openssl
-
-            # Useful while bringing the port up and talking to the VS-R.
             gdb
             openssh
-
-            # EverSDK also builds gojq, and the game build needs hexdump.
-            go
             unixtools.hexdump
 
             # Desktop build of the port (SDL2 + OpenGL ES 2).
@@ -340,15 +364,20 @@ PY
             libglvnd
           ];
 
-          # EverSDK is not packaged by nixpkgs. These point at the pinned sources
-          # so the SDK and the Dreamcast port can be built or inspected from the shell.
+          # Point at the pinned sources and built EverSDK (if present).
           EVERSDK_SRC = "${eversdk}";
-          SM64_DC_SRC = "${sm64-dc}";
+          SM64EX_SRC = "${sm64ex}";
 
           shellHook = ''
+            if [ -d /run/opengl-driver/lib ]; then
+              export LD_LIBRARY_PATH="/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            fi
+            if [ -d /run/opengl-driver/share/glvnd/egl_vendor.d ] && [ -z "''${__EGL_VENDOR_LIBRARY_DIRS:-}" ]; then
+              export __EGL_VENDOR_LIBRARY_DIRS="/run/opengl-driver/share/glvnd/egl_vendor.d"
+            fi
             echo "sm64-evercade dev shell"
             echo "EverSDK source: $EVERSDK_SRC"
-            echo "sm64-dc source: $SM64_DC_SRC"
+            echo "sm64ex source: $SM64EX_SRC"
             echo "Target: Evercade VS-R, 32-bit ARM (armhf), d-pad controllers."
           '';
         };

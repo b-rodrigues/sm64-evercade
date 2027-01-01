@@ -53,23 +53,23 @@
         "eversdk": "eversdk",
         "nixpkgs": "nixpkgs",
         "nixpkgs-cacert": "nixpkgs-cacert",
-        "sm64-dc": "sm64-dc"
+        "sm64ex": "sm64ex"
       }
     },
-    "sm64-dc": {
+    "sm64ex": {
       "flake": false,
       "locked": {
-        "lastModified": 1787572945,
-        "narHash": "sha256-ZggbvGewMt1+qWu83X+yIhTxFDqh1VzwDCcPKc2c01Q=",
-        "owner": "jnmartin84",
-        "repo": "sm64-dc",
-        "rev": "6be7a000677e5237e1687d94553962811df5da34",
+        "lastModified": 1734446255,
+        "narHash": "sha256-n3ecY97UB/fdTZpy78CB4DxyHyjK+L6AAuNpvnmVoss=",
+        "owner": "sm64pc",
+        "repo": "sm64ex",
+        "rev": "d7ca2c04364a6dd0dac58b47151e04e26887e6f0",
         "type": "github"
       },
       "original": {
-        "owner": "jnmartin84",
-        "ref": "ootpvr",
-        "repo": "sm64-dc",
+        "owner": "sm64pc",
+        "ref": "nightly",
+        "repo": "sm64ex",
         "type": "github"
       }
     }

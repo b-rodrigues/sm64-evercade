@@ -10,14 +10,17 @@ baserom*
 
 # Build output
 /build/
+/build/eversd/
+/build/sm64-evercade-eversd.tar.gz
+sm64-evercade-eversd.tar.gz
 /result
 /result-*
 /.direnv/
 /eversdk-build/
 
 # Build output inside the vendored source
-vendor/sm64-dc/build/
-vendor/sm64-dc/sm64_save_file.bin
-vendor/sm64-dc/sm64config.txt
-vendor/sm64-dc/tools/audiofile/*.o
-vendor/sm64-dc/tools/audiofile/*.a
+vendor/sm64ex/build/
+vendor/sm64ex/sm64_save_file.bin
+vendor/sm64ex/sm64config.txt
+vendor/sm64ex/tools/audiofile/*.o
+vendor/sm64ex/tools/audiofile/*.a
