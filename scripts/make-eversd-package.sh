@@ -33,7 +33,7 @@ mkdir -p "${OUT_DIR}/game" "${OUT_DIR}/special/sm64"
 cat > "${OUT_DIR}/game/sm64.json" <<'JSON'
 {
     "romFileName": "sm64",
-    "romCore": "UNKNOWN",
+    "romCore": "NULL",
     "romLaunchType": "NATIVE",
     "romTitle": "Super Mario 64",
     "romPlatform": "Evercade",
@@ -80,69 +80,85 @@ fi
 # Launcher script executed by EverSD for romFileName "sm64"
 cat > "${OUT_DIR}/special/sm64.sh" <<'SH'
 #!/bin/bash
-SDCARD="$(cd "$(dirname "$0")/.." && pwd)"
-APP_DIR="${SDCARD}/special/sm64"
-RUN_DIR="/tmp/sm64"
-LOG_FILE="${APP_DIR}/sm64.log"
-
-if [ -f "${LOG_FILE}" ]; then
-    mv -f "${LOG_FILE}" "${APP_DIR}/sm64.prev.log" 2>/dev/null || true
+_sm64_script="${BASH_SOURCE[0]:-$0}"
+_sm64_script_dir="$(cd "$(dirname "${_sm64_script}")" && pwd)"
+_sm64_sdcard="${_sm64_script_dir%/special}"
+if [ "${_sm64_sdcard}" = "${_sm64_script_dir}" ]; then
+    _sm64_sdcard="$(cd "${_sm64_script_dir}/.." && pwd)"
 fi
-exec > "${LOG_FILE}" 2>&1
+_sm64_app_dir="${_sm64_sdcard}/special/sm64"
+_sm64_log_file="${_sm64_app_dir}/sm64.log"
 
-rc=1
-cleanup() {
-    rc=$?
-    echo "=== sm64-evercade exit code=${rc} ($(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || true)) ==="
+if [ -f "${_sm64_log_file}" ]; then
+    mv -f "${_sm64_log_file}" "${_sm64_app_dir}/sm64.prev.log" 2>/dev/null || true
+fi
+
+_sm64_rc=0
+(
+    SDCARD="${_sm64_sdcard}"
+    APP_DIR="${_sm64_app_dir}"
+    RUN_DIR="/tmp/sm64"
+
+    rc=1
+    cleanup() {
+        rc=$?
+        echo "=== sm64-evercade exit code=${rc} ($(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || true)) ==="
+        ls -la "${APP_DIR}" 2>&1 || true
+        rm -rf "${RUN_DIR}"
+        sync
+    }
+    trap cleanup EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+
+    echo "=== sm64-evercade launch $(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || true) ==="
+    echo "BASH_SOURCE=${BASH_SOURCE[0]:-(unset)} dollar0=$0 args=$* user=$(id 2>/dev/null || true)"
+    uname -a 2>/dev/null || true
+    echo "SDCARD=${SDCARD} APP_DIR=${APP_DIR} RUN_DIR=${RUN_DIR} PWD=$(pwd)"
+    echo "--- processes & mounts ---"
+    ps 2>&1 || true
+    mount 2>&1 || true
+    echo "--- app dir before ---"
     ls -la "${APP_DIR}" 2>&1 || true
-    rm -rf "${RUN_DIR}"
-    sync
-}
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+    echo "--- storage & memory ---"
+    df -h "${SDCARD}" /tmp 2>&1 || true
+    free -m 2>&1 || head -n 5 /proc/meminfo 2>&1 || true
+    echo "--- devices ---"
+    ls -la /dev/dri /dev/snd /dev/input 2>&1 || true
+    if [ -r /proc/bus/input/devices ]; then
+        cat /proc/bus/input/devices 2>&1 || true
+    fi
 
-echo "=== sm64-evercade launch $(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || true) ==="
-echo "script=$0 args=$* user=$(id 2>/dev/null || true)"
-uname -a 2>/dev/null || true
-echo "SDCARD=${SDCARD} APP_DIR=${APP_DIR} RUN_DIR=${RUN_DIR}"
-echo "--- app dir before ---"
-ls -la "${APP_DIR}" 2>&1 || true
-echo "--- storage & memory ---"
-df -h "${SDCARD}" /tmp 2>&1 || true
-free -m 2>&1 || head -n 5 /proc/meminfo 2>&1 || true
-echo "--- devices ---"
-ls -la /dev/dri /dev/snd /dev/input 2>&1 || true
-if [ -r /proc/bus/input/devices ]; then
-    cat /proc/bus/input/devices 2>&1 || true
-fi
+    mkdir -p "${RUN_DIR}"
+    cp -f "${APP_DIR}/sm64.us.f3dex2e" "${RUN_DIR}/sm64.us.f3dex2e"
+    cp -f "${APP_DIR}/libSDL2-2.0.so.0" "${RUN_DIR}/libSDL2-2.0.so.0"
+    chmod +x "${RUN_DIR}/sm64.us.f3dex2e"
 
-mkdir -p "${RUN_DIR}"
-cp -f "${APP_DIR}/sm64.us.f3dex2e" "${RUN_DIR}/sm64.us.f3dex2e"
-cp -f "${APP_DIR}/libSDL2-2.0.so.0" "${RUN_DIR}/libSDL2-2.0.so.0"
-chmod +x "${RUN_DIR}/sm64.us.f3dex2e"
+    if [ -f "${APP_DIR}/gamecontrollerdb.txt" ] && [ -z "${SDL_GAMECONTROLLERCONFIG_FILE:-}" ]; then
+        export SDL_GAMECONTROLLERCONFIG_FILE="${APP_DIR}/gamecontrollerdb.txt"
+    fi
 
-if [ -f "${APP_DIR}/gamecontrollerdb.txt" ] && [ -z "${SDL_GAMECONTROLLERCONFIG_FILE:-}" ]; then
-    export SDL_GAMECONTROLLERCONFIG_FILE="${APP_DIR}/gamecontrollerdb.txt"
-fi
+    cd "${APP_DIR}" || exit 1
+    export LD_LIBRARY_PATH="${RUN_DIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    echo "--- environment ---"
+    env | sort
+    if command -v ldd >/dev/null 2>&1; then
+        echo "--- ldd sm64.us.f3dex2e ---"
+        ldd "${RUN_DIR}/sm64.us.f3dex2e" 2>&1 || true
+    fi
 
-cd "${APP_DIR}" || exit 1
-export LD_LIBRARY_PATH="${RUN_DIR}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-echo "--- environment ---"
-env | sort
-if command -v ldd >/dev/null 2>&1; then
-    echo "--- ldd sm64.us.f3dex2e ---"
-    ldd "${RUN_DIR}/sm64.us.f3dex2e" 2>&1 || true
-fi
+    echo "--- starting sm64.us.f3dex2e ---"
+    if command -v stdbuf >/dev/null 2>&1; then
+        stdbuf -oL -eL "${RUN_DIR}/sm64.us.f3dex2e" --savepath "${APP_DIR}"
+    else
+        "${RUN_DIR}/sm64.us.f3dex2e" --savepath "${APP_DIR}"
+    fi
+    rc=$?
+    exit $rc
+) > "${_sm64_log_file}" 2>&1 || _sm64_rc=$?
 
-echo "--- starting sm64.us.f3dex2e ---"
-if command -v stdbuf >/dev/null 2>&1; then
-    stdbuf -oL -eL "${RUN_DIR}/sm64.us.f3dex2e" --savepath "${APP_DIR}"
-else
-    "${RUN_DIR}/sm64.us.f3dex2e" --savepath "${APP_DIR}"
-fi
-rc=$?
-exit $rc
+unset _sm64_script _sm64_script_dir _sm64_sdcard _sm64_app_dir _sm64_log_file
+return "${_sm64_rc}" 2>/dev/null || exit "${_sm64_rc}"
 SH
 chmod +x "${OUT_DIR}/special/sm64.sh"
 
