@@ -76,6 +76,8 @@ make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK=$PWD/result -j$(nproc
 | Start | Start (pause) |
 | Hold Select + Start (~1.5s) | Exit game (pauses briefly before exiting) |
 
+If no SDL `GameController` mapping matches the pad on the VS-R, the raw-joystick fallback logs all detected joysticks and inputs to `special/sm64/sm64.log`, and holding any two buttons for ~2s exits the game.
+
 Keyboard on desktop: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Standard controls can be remapped in the in-game Options menu (`sm64config.txt`); `key_walk` is configured in `sm64config.txt`.
 
 Saves go to `$HOME/.local/share/sm64ex/sm64_save_file.bin` by default, or to the directory passed with `--savepath <dir>` (e.g. `--savepath .` or `--savepath '!'`).
