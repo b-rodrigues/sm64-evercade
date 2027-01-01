@@ -40,8 +40,24 @@ static bool haptics_enabled;
 static SDL_GameController *sdl_cntrl;
 static SDL_Haptic *sdl_haptic;
 #ifdef TARGET_EVERCADE
-static SDL_Joystick *raw_joy;
-static int raw_joy_instance = -1;
+#define EVERCADE_MAX_RAW_JOYS 16
+#define EVERCADE_RAW_MAX_BTNS 64
+#define EVERCADE_RAW_MAX_HATS 16
+#define EVERCADE_RAW_MAX_AXES 16
+
+struct EvercadeRawJoy {
+    SDL_Joystick *joy;
+    SDL_JoystickID instance_id;
+    u8 prev_btns[EVERCADE_RAW_MAX_BTNS];
+    u8 prev_hats[EVERCADE_RAW_MAX_HATS];
+    s8 prev_axes[EVERCADE_RAW_MAX_AXES];
+#ifdef EVERCADE_DEVICE
+    bool exit_armed;
+    int exit_chord_frames;
+#endif
+};
+
+static struct EvercadeRawJoy raw_joys[EVERCADE_MAX_RAW_JOYS];
 #endif
 
 static u32 num_joy_binds = 0;
@@ -59,6 +75,116 @@ extern unsigned int configKeyWalk[MAX_BINDS];
 #ifdef EVERCADE_DEVICE
 extern void game_exit(void);
 #endif
+
+static void evercade_close_raw_joy_slot(int slot) {
+    if (raw_joys[slot].joy != NULL) {
+        SDL_JoystickClose(raw_joys[slot].joy);
+    }
+    memset(&raw_joys[slot], 0, sizeof(raw_joys[slot]));
+    raw_joys[slot].instance_id = -1;
+}
+
+static void evercade_close_all_raw_joys(void) {
+    for (int k = 0; k < EVERCADE_MAX_RAW_JOYS; k++) {
+        evercade_close_raw_joy_slot(k);
+    }
+}
+
+static void evercade_poll_raw_joys(void) {
+    for (int k = 0; k < EVERCADE_MAX_RAW_JOYS; k++) {
+        if (raw_joys[k].joy != NULL && !SDL_JoystickGetAttached(raw_joys[k].joy)) {
+            SDL_Log("[evercade] raw_joy[%d] (id=%d) detached", k, (int) raw_joys[k].instance_id);
+            evercade_close_raw_joy_slot(k);
+        }
+    }
+
+    const int num_joys = SDL_NumJoysticks();
+    for (int i = 0; i < num_joys; i++) {
+        const SDL_JoystickID dev_id = SDL_JoystickGetDeviceInstanceID(i);
+        if (dev_id < 0) {
+            continue;
+        }
+        bool already_open = false;
+        int free_slot = -1;
+        for (int k = 0; k < EVERCADE_MAX_RAW_JOYS; k++) {
+            if (raw_joys[k].joy != NULL && raw_joys[k].instance_id == dev_id) {
+                already_open = true;
+                break;
+            }
+            if (raw_joys[k].joy == NULL && free_slot < 0) {
+                free_slot = k;
+            }
+        }
+        if (already_open || free_slot < 0) {
+            continue;
+        }
+        SDL_Joystick *joy = SDL_JoystickOpen(i);
+        if (joy != NULL) {
+            memset(&raw_joys[free_slot], 0, sizeof(raw_joys[free_slot]));
+            raw_joys[free_slot].joy = joy;
+            raw_joys[free_slot].instance_id = SDL_JoystickInstanceID(joy);
+            SDL_Log("[evercade] opened fallback raw joystick %d (slot=%d id=%d): '%s' (btns=%d axes=%d hats=%d)",
+                    i, free_slot, (int) raw_joys[free_slot].instance_id,
+                    SDL_JoystickName(joy) ? SDL_JoystickName(joy) : "(null)",
+                    SDL_JoystickNumButtons(joy),
+                    SDL_JoystickNumAxes(joy),
+                    SDL_JoystickNumHats(joy));
+        }
+    }
+
+    for (int k = 0; k < EVERCADE_MAX_RAW_JOYS; k++) {
+        struct EvercadeRawJoy *rj = &raw_joys[k];
+        if (rj->joy == NULL) {
+            continue;
+        }
+        const int nbtns = SDL_JoystickNumButtons(rj->joy);
+        const int nhats = SDL_JoystickNumHats(rj->joy);
+        const int naxes = SDL_JoystickNumAxes(rj->joy);
+#ifdef EVERCADE_DEVICE
+        int pressed_btns = 0;
+#endif
+        for (int b = 0; b < nbtns; b++) {
+            const u8 v = SDL_JoystickGetButton(rj->joy, b);
+#ifdef EVERCADE_DEVICE
+            if (v) {
+                pressed_btns++;
+            }
+#endif
+            if (b < EVERCADE_RAW_MAX_BTNS && v != rj->prev_btns[b]) {
+                rj->prev_btns[b] = v;
+                SDL_Log("[evercade] raw_joy[%d] btn %d = %u", k, b, v);
+            }
+        }
+        for (int h = 0; h < nhats && h < EVERCADE_RAW_MAX_HATS; h++) {
+            const u8 v = SDL_JoystickGetHat(rj->joy, h);
+            if (v != rj->prev_hats[h]) {
+                rj->prev_hats[h] = v;
+                SDL_Log("[evercade] raw_joy[%d] hat %d = 0x%02x", k, h, v);
+            }
+        }
+        for (int a = 0; a < naxes && a < EVERCADE_RAW_MAX_AXES; a++) {
+            const int16_t raw = SDL_JoystickGetAxis(rj->joy, a);
+            const s8 v = (raw > 16384) ? 1 : ((raw < -16384) ? -1 : 0);
+            if (v != rj->prev_axes[a]) {
+                rj->prev_axes[a] = v;
+                SDL_Log("[evercade] raw_joy[%d] axis %d = %d (raw=%d)", k, a, (int) v, (int) raw);
+            }
+        }
+#ifdef EVERCADE_DEVICE
+        /* Require observing <2 buttons before arming so unrelated devices with stuck inputs cannot auto-exit. */
+        if (pressed_btns < 2) {
+            rj->exit_armed = true;
+            rj->exit_chord_frames = 0;
+        } else if (rj->exit_armed) {
+            if (++rj->exit_chord_frames >= 60) {
+                SDL_Log("[evercade] %d raw buttons held on raw_joy[%d] for 60 frames; exiting cleanly",
+                        pressed_btns, k);
+                game_exit();
+            }
+        }
+#endif
+    }
+}
 #endif
 
 static inline void controller_add_binds(const u32 mask, const u32 *btns) {
@@ -213,11 +339,7 @@ static void controller_sdl_read(OSContPad *pad) {
                 sdl_cntrl = SDL_GameControllerOpen(i);
                 if (sdl_cntrl != NULL) {
 #ifdef TARGET_EVERCADE
-                    if (raw_joy != NULL) {
-                        SDL_JoystickClose(raw_joy);
-                        raw_joy = NULL;
-                        raw_joy_instance = -1;
-                    }
+                    evercade_close_all_raw_joys();
 #endif
                     sdl_haptic = controller_sdl_init_haptics(i);
                     break;
@@ -226,59 +348,7 @@ static void controller_sdl_read(OSContPad *pad) {
         }
         if (sdl_cntrl == NULL) {
 #ifdef TARGET_EVERCADE
-            if (raw_joy != NULL && !SDL_JoystickGetAttached(raw_joy)) {
-                SDL_JoystickClose(raw_joy);
-                raw_joy = NULL;
-                raw_joy_instance = -1;
-            }
-            if (raw_joy == NULL && SDL_NumJoysticks() > 0) {
-                raw_joy = SDL_JoystickOpen(0);
-                if (raw_joy != NULL) {
-                    raw_joy_instance = SDL_JoystickInstanceID(raw_joy);
-                    SDL_Log("[evercade] opened fallback raw joystick '%s' (btns=%d axes=%d hats=%d)",
-                            SDL_JoystickName(raw_joy) ? SDL_JoystickName(raw_joy) : "(null)",
-                            SDL_JoystickNumButtons(raw_joy),
-                            SDL_JoystickNumAxes(raw_joy),
-                            SDL_JoystickNumHats(raw_joy));
-                }
-            }
-            if (raw_joy != NULL) {
-                static u8 prev_btns[64];
-                static u8 prev_hats[16];
-                static s8 prev_axes[16];
-                static int prev_joy_id = -1;
-                const int nbtns = SDL_JoystickNumButtons(raw_joy);
-                const int nhats = SDL_JoystickNumHats(raw_joy);
-                const int naxes = SDL_JoystickNumAxes(raw_joy);
-                if (prev_joy_id != raw_joy_instance) {
-                    memset(prev_btns, 0, sizeof(prev_btns));
-                    memset(prev_hats, 0, sizeof(prev_hats));
-                    memset(prev_axes, 0, sizeof(prev_axes));
-                    prev_joy_id = raw_joy_instance;
-                }
-                for (int b = 0; b < nbtns && b < (int) sizeof(prev_btns); b++) {
-                    const u8 v = SDL_JoystickGetButton(raw_joy, b);
-                    if (v != prev_btns[b]) {
-                        prev_btns[b] = v;
-                        SDL_Log("[evercade] raw_joy btn %d = %u", b, v);
-                    }
-                }
-                for (int h = 0; h < nhats && h < (int) sizeof(prev_hats); h++) {
-                    const u8 v = SDL_JoystickGetHat(raw_joy, h);
-                    if (v != prev_hats[h]) {
-                        prev_hats[h] = v;
-                        SDL_Log("[evercade] raw_joy hat %d = 0x%02x", h, v);
-                    }
-                }
-                for (int a = 0; a < naxes && a < (int) sizeof(prev_axes); a++) {
-                    const int16_t raw = SDL_JoystickGetAxis(raw_joy, a);
-                    const s8 v = (raw > 16384) ? 1 : ((raw < -16384) ? -1 : 0);
-                    if (v != prev_axes[a]) {
-                        prev_axes[a] = v;
-                        SDL_Log("[evercade] raw_joy axis %d = %d (raw=%d)", a, (int) v, (int) raw);
-                    }
-                }
-            }
+            evercade_poll_raw_joys();
 #endif
             return;
         }
@@ -438,11 +508,7 @@ static u32 controller_sdl_rawkey(void) {
 static void controller_sdl_shutdown(void) {
     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
 #ifdef TARGET_EVERCADE
-        if (raw_joy) {
-            SDL_JoystickClose(raw_joy);
-            raw_joy = NULL;
-            raw_joy_instance = -1;
-        }
+        evercade_close_all_raw_joys();
 #endif
         if (sdl_cntrl) {
             SDL_GameControllerClose(sdl_cntrl);
