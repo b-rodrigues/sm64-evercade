@@ -225,6 +225,7 @@ ifeq ($(EVERCADE),1)
   endif
   TARGET_EVERCADE := 1
   CROSS := $(EVERSDK)/toolchain/bin/arm-linux-gnueabihf-
+  VERSION_CFLAGS += -DEVERCADE_DEVICE
 endif
 
 ifeq ($(TARGET_RPI),1) # Define RPi to change SDL2 title & GLES2 hints
@@ -282,8 +283,8 @@ endif
 endif
 
 # Make tools if out of date (always build with host compiler)
-HOST_CC := gcc
-HOST_CXX := g++
+HOST_CC ?= gcc
+HOST_CXX ?= g++
 DUMMY != CC=$(HOST_CC) CXX=$(HOST_CXX) $(MAKE) -C tools -j1 >&2 || echo FAIL
 ifeq ($(DUMMY),FAIL)
   $(error Failed to build tools)

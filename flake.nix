@@ -30,6 +30,7 @@
     {
       packages = forAllSystems (pkgs: cacertPkgs:
         let
+          hardeningVar = "NIX_HARDENING_ENABLE_${builtins.replaceStrings [ "-" "." ] [ "_" "_" ] pkgs.stdenv.hostPlatform.config}";
           eversdk-tarballs = pkgs.stdenv.mkDerivation {
             pname = "eversdk-tarballs";
             version = "31c85e0c";
@@ -56,7 +57,7 @@
               export TZ=UTC
               export LC_ALL=C
               export NIX_HARDENING_ENABLE=""
-              export NIX_HARDENING_ENABLE_x86_64_unknown_linux_gnu=""
+              export ${hardeningVar}=""
               export HOME="$TMPDIR"
               export SSL_CERT_FILE="${cacertPkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
               export NIX_SSL_CERT_FILE="$SSL_CERT_FILE"
@@ -84,7 +85,7 @@ PY
               (
                 cd pkg/crosstool-ng-1.26.0
                 ./configure --enable-local
-                make -j$(nproc)
+                make -j"''${NIX_BUILD_CORES:-1}"
                 ./ct-ng source
               )
               runHook postBuild
@@ -141,7 +142,7 @@ PY
               # The Nix compiler wrapper's hardening flags (-Werror=format-security)
               # break the host build of GCC 11's libcpp, which is not warning-clean.
               export NIX_HARDENING_ENABLE=""
-              export NIX_HARDENING_ENABLE_x86_64_unknown_linux_gnu=""
+              export ${hardeningVar}=""
               export HOME="$TMPDIR"
               # Install directly into $out/toolchain so prefix paths and symlinks
               # resolve to the final Nix store path.
@@ -188,28 +189,30 @@ for dirpath, dirnames, filenames in os.walk(root):
             continue
         try:
             with open(p, 'rb') as f:
-                first = f.readline(512)
+                if f.read(2) != b'#!':
+                    continue
+                first = b'#!' + f.readline(4096)
+                if not first.endswith(bytes([10])):
+                    continue
+                line = first.decode('utf-8', 'replace').rstrip()
+                parts = line[2:].strip().split()
+                if not parts:
+                    continue
+                interp = parts[0]
+                rest = parts[1:]
+                if interp == '/usr/bin/env' and rest:
+                    prog = shutil.which(rest[0])
+                    if not prog:
+                        continue
+                    newline = '#!' + prog + ((' ' + ' '.join(rest[1:])) if rest[1:] else "")
+                elif not os.path.exists(interp):
+                    prog = shutil.which(os.path.basename(interp))
+                    if not prog:
+                        continue
+                    newline = '#!' + prog + ((' ' + ' '.join(rest)) if rest else "")
+                else:
+                    continue
                 data = f.read()
-            if not first.startswith(b'#!'):
-                continue
-            line = first.decode('utf-8', 'replace').rstrip()
-            parts = line[2:].strip().split()
-            if not parts:
-                continue
-            interp = parts[0]
-            rest = parts[1:]
-            if interp == '/usr/bin/env' and rest:
-                prog = shutil.which(rest[0])
-                if not prog:
-                    continue
-                newline = '#!' + prog + ((' ' + ' '.join(rest[1:])) if rest[1:] else "")
-            elif not os.path.exists(interp):
-                prog = shutil.which(os.path.basename(interp))
-                if not prog:
-                    continue
-                newline = '#!' + prog + ((' ' + ' '.join(rest)) if rest else "")
-            else:
-                continue
             mode = os.stat(p).st_mode
             with open(p, 'wb') as f:
                 f.write((newline + chr(10)).encode() + data)
@@ -287,6 +290,7 @@ PY
 
       apps = forAllSystems (pkgs: cacertPkgs:
         let
+          eversdkPkg = self.packages.${pkgs.stdenv.hostPlatform.system}.eversdk;
           packageApp = cacertPkgs.writeShellApplication {
             name = "sm64-evercade-package";
             runtimeInputs = with cacertPkgs; [
@@ -315,13 +319,16 @@ PY
                 fi
               fi
 
-              if [ -z "''${EVERSDK:-}" ]; then
-                if [ -x "./result/toolchain/bin/arm-linux-gnueabihf-gcc" ]; then
-                  EVERSDK="$PWD/result"
-                else
-                  EVERSDK="$(nix build --no-link --print-out-paths .#eversdk)"
-                fi
+              expected_sha1="9bef1128717f958171a4afac3ed78ee2bb4e86ce"
+              actual_sha1="$(sha1sum "vendor/sm64ex/baserom.us.z64" | cut -d' ' -f1)"
+              if [ "$actual_sha1" != "$expected_sha1" ]; then
+                echo "ROM SHA-1 mismatch for vendor/sm64ex/baserom.us.z64:" >&2
+                echo "  expected: $expected_sha1 (USA big-endian .z64)" >&2
+                echo "  got:      $actual_sha1" >&2
+                exit 1
               fi
+
+              EVERSDK="''${EVERSDK:-${eversdkPkg}}"
               export EVERSDK
 
               make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK="$EVERSDK" -j"$(nproc)"

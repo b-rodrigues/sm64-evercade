@@ -174,6 +174,9 @@ static void on_anim_frame(double time) {
 void main_func(void) {
     const char *gamedir = gCLIOpts.GameDir[0] ? gCLIOpts.GameDir : FS_BASEDIR;
     const char *userpath = gCLIOpts.SavePath[0] ? gCLIOpts.SavePath : sys_user_path();
+#ifdef EVERCADE_DEVICE
+    fprintf(stderr, "[evercade] main_func: gamedir=%s userpath=%s\n", gamedir, userpath);
+#endif
     fs_init(sys_ropaths, gamedir, userpath);
 
     configfile_load(configfile_name());
@@ -221,6 +224,9 @@ void main_func(void) {
     #endif
     ;
 
+#ifdef EVERCADE_DEVICE
+    fprintf(stderr, "[evercade] calling gfx_init\n");
+#endif
     gfx_init(wm_api, rendering_api, window_title);
     wm_api->set_keyboard_callbacks(keyboard_on_key_down, keyboard_on_key_up, keyboard_on_all_keys_up);
 
@@ -232,6 +238,9 @@ void main_func(void) {
     if (audio_api == NULL) {
         audio_api = &audio_null;
     }
+#ifdef EVERCADE_DEVICE
+    fprintf(stderr, "[evercade] audio_api=%s\n", (audio_api == &audio_null) ? "null" : "sdl");
+#endif
 
     audio_init();
     sound_init();
@@ -239,6 +248,9 @@ void main_func(void) {
     thread5_game_loop(NULL);
 
     inited = true;
+#ifdef EVERCADE_DEVICE
+    fprintf(stderr, "[evercade] entering main loop\n");
+#endif
 
 #ifdef EXTERNAL_DATA
     // precache data if needed
@@ -267,6 +279,10 @@ void main_func(void) {
 }
 
 int main(int argc, char *argv[]) {
+#ifdef TARGET_EVERCADE
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+#endif
     parse_cli_opts(argc, argv);
     main_func();
     return 0;

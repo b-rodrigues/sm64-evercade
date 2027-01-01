@@ -41,11 +41,20 @@ struct ConfigOption {
 ConfigWindow configWindow       = {
     .x = WAPI_WIN_CENTERPOS,
     .y = WAPI_WIN_CENTERPOS,
+#ifdef TARGET_EVERCADE
+    .w = 640,
+    .h = 480,
+#else
     .w = DESIRED_SCREEN_WIDTH,
     .h = DESIRED_SCREEN_HEIGHT,
+#endif
     .vsync = 1,
     .reset = false,
+#if defined(TARGET_RPI) || defined(EVERCADE_DEVICE)
+    .fullscreen = true,
+#else
     .fullscreen = false,
+#endif
     .exiting_fullscreen = false,
     .settings_changed = false,
 };
@@ -71,6 +80,7 @@ unsigned int configKeyStickUp[MAX_BINDS]    = { 0x0148,   0x100B,     VK_INVALID
 unsigned int configKeyStickDown[MAX_BINDS]  = { 0x0150,   0x100C,     VK_INVALID };
 unsigned int configKeyStickLeft[MAX_BINDS]  = { 0x014B,   0x100D,     VK_INVALID };
 unsigned int configKeyStickRight[MAX_BINDS] = { 0x014D,   0x100E,     VK_INVALID };
+unsigned int configKeyWalk[MAX_BINDS]       = { 0x002A,   0x1004,     VK_INVALID };
 #else
 unsigned int configKeyA[MAX_BINDS]          = { 0x0026,   0x1000,     0x1103     };
 unsigned int configKeyB[MAX_BINDS]          = { 0x0033,   0x1002,     0x1101     };
@@ -137,6 +147,9 @@ static const struct ConfigOption options[] = {
     {.name = "key_stickdown",        .type = CONFIG_TYPE_BIND, .uintValue = configKeyStickDown},
     {.name = "key_stickleft",        .type = CONFIG_TYPE_BIND, .uintValue = configKeyStickLeft},
     {.name = "key_stickright",       .type = CONFIG_TYPE_BIND, .uintValue = configKeyStickRight},
+#ifdef TARGET_EVERCADE
+    {.name = "key_walk",             .type = CONFIG_TYPE_BIND, .uintValue = configKeyWalk},
+#endif
     {.name = "stick_deadzone",       .type = CONFIG_TYPE_UINT, .uintValue = &configStickDeadzone},
     {.name = "rumble_strength",      .type = CONFIG_TYPE_UINT, .uintValue = &configRumbleStrength},
     #ifdef EXTERNAL_DATA

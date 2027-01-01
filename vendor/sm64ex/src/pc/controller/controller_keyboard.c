@@ -13,6 +13,15 @@
 static int keyboard_buttons_down;
 #ifdef TARGET_EVERCADE
 static bool keyboard_walk_held;
+extern unsigned int configKeyWalk[MAX_BINDS];
+
+static bool keyboard_is_walk_key(int scancode) {
+    if (scancode <= 0 || scancode >= 0x1000) return false;
+    for (unsigned int i = 0; i < MAX_BINDS; i++) {
+        if (configKeyWalk[i] == (unsigned int) scancode) return true;
+    }
+    return false;
+}
 #endif
 
 #define MAX_KEYBINDS 64
@@ -33,7 +42,7 @@ static int keyboard_map_scancode(int scancode) {
 
 bool keyboard_on_key_down(int scancode) {
 #ifdef TARGET_EVERCADE
-    if (scancode == 0x002A) keyboard_walk_held = true;
+    if (keyboard_is_walk_key(scancode)) keyboard_walk_held = true;
 #endif
     int mapped = keyboard_map_scancode(scancode);
     keyboard_buttons_down |= mapped;
@@ -43,7 +52,7 @@ bool keyboard_on_key_down(int scancode) {
 
 bool keyboard_on_key_up(int scancode) {
 #ifdef TARGET_EVERCADE
-    if (scancode == 0x002A) keyboard_walk_held = false;
+    if (keyboard_is_walk_key(scancode)) keyboard_walk_held = false;
 #endif
     int mapped = keyboard_map_scancode(scancode);
     keyboard_buttons_down &= ~mapped;
@@ -102,10 +111,11 @@ static void keyboard_read(OSContPad *pad) {
     const u32 xstick = keyboard_buttons_down & STICK_XMASK;
     const u32 ystick = keyboard_buttons_down & STICK_YMASK;
 #ifdef TARGET_EVERCADE
-    int mag = keyboard_walk_held ? 32 : 80;
+    int radius = keyboard_walk_held ? 26 : 74;
     if ((xstick == STICK_LEFT || xstick == STICK_RIGHT) && (ystick == STICK_UP || ystick == STICK_DOWN)) {
-        mag = (mag * 181) / 256;
+        radius = (radius * 181 + 128) / 256;
     }
+    const int mag = radius + 6;
     if (xstick == STICK_LEFT)
         pad->stick_x = -mag;
     else if (xstick == STICK_RIGHT)

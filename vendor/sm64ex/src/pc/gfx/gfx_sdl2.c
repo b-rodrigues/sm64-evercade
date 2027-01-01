@@ -36,6 +36,12 @@
 
 #include "src/pc/controller/controller_keyboard.h"
 
+#ifdef EVERCADE_DEVICE
+#define SM64_SDL_FULLSCREEN_FLAG SDL_WINDOW_FULLSCREEN
+#else
+#define SM64_SDL_FULLSCREEN_FLAG SDL_WINDOW_FULLSCREEN_DESKTOP
+#endif
+
 // TODO: figure out if this shit even works
 #ifdef VERSION_EU
 # define FRAMERATE 25
@@ -110,7 +116,7 @@ const SDL_Scancode scancode_rmapping_nonextended[][2] = {
     {SDL_SCANCODE_KP_MULTIPLY, SDL_SCANCODE_PRINTSCREEN}
 };
 
-#define IS_FULLSCREEN() ((SDL_GetWindowFlags(wnd) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+#define IS_FULLSCREEN() ((SDL_GetWindowFlags(wnd) & SM64_SDL_FULLSCREEN_FLAG) != 0)
 
 static void gfx_sdl_set_fullscreen(void) {
     if (configWindow.reset)
@@ -118,7 +124,7 @@ static void gfx_sdl_set_fullscreen(void) {
     if (configWindow.fullscreen == IS_FULLSCREEN())
         return;
     if (configWindow.fullscreen) {
-        SDL_SetWindowFullscreen(wnd, SDL_WINDOW_FULLSCREEN_DESKTOP);
+        SDL_SetWindowFullscreen(wnd, SM64_SDL_FULLSCREEN_FLAG);
         SDL_ShowCursor(SDL_DISABLE);
     } else {
         SDL_SetWindowFullscreen(wnd, 0);
@@ -151,7 +157,9 @@ static void gfx_sdl_reset_dimension_and_pos(void) {
 }
 
 static void gfx_sdl_init(const char *window_title) {
-    SDL_Init(SDL_INIT_VIDEO);
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+        fprintf(stderr, "[evercade] SDL_Init(SDL_INIT_VIDEO) failed: %s\n", SDL_GetError());
+    }
 
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -173,7 +181,13 @@ static void gfx_sdl_init(const char *window_title) {
         xpos, ypos, configWindow.w, configWindow.h,
         SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
     );
+    if (!wnd) {
+        fprintf(stderr, "[evercade] SDL_CreateWindow failed: %s\n", SDL_GetError());
+    }
     ctx = SDL_GL_CreateContext(wnd);
+    if (!ctx) {
+        fprintf(stderr, "[evercade] SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+    }
 
     SDL_GL_SetSwapInterval(configWindow.vsync);
 
@@ -305,10 +319,16 @@ static inline void sync_framerate_with_timer(void) {
 
 static void gfx_sdl_dump_frame_ppm(const char *path) {
     int w = 0, h = 0;
-    SDL_GetWindowSize(wnd, &w, &h);
+    SDL_GL_GetDrawableSize(wnd, &w, &h);
     if (w <= 0 || h <= 0) return;
     unsigned char *rgba = malloc((size_t)w * (size_t)h * 4);
-    if (!rgba) return;
+    unsigned char *rgb_row = malloc((size_t)w * 3);
+    if (!rgba || !rgb_row) {
+        free(rgba);
+        free(rgb_row);
+        return;
+    }
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     FILE *f = fopen(path, "wb");
     if (f) {
@@ -316,11 +336,15 @@ static void gfx_sdl_dump_frame_ppm(const char *path) {
         for (int y = h - 1; y >= 0; y--) {
             const unsigned char *row = rgba + (size_t)y * (size_t)w * 4;
             for (int x = 0; x < w; x++) {
-                fwrite(row + x * 4, 1, 3, f);
+                rgb_row[x * 3 + 0] = row[x * 4 + 0];
+                rgb_row[x * 3 + 1] = row[x * 4 + 1];
+                rgb_row[x * 3 + 2] = row[x * 4 + 2];
             }
+            fwrite(rgb_row, 3, (size_t)w, f);
         }
         fclose(f);
     }
+    free(rgb_row);
     free(rgba);
 }
 
@@ -339,6 +363,21 @@ static void gfx_sdl_swap_buffers_begin(void) {
         dump_exit = estr && atoi(estr) != 0;
     }
     frame_idx++;
+#ifdef EVERCADE_DEVICE
+    if (frame_idx == 1) {
+        int win_w = 0, win_h = 0, draw_w = 0, draw_h = 0;
+        SDL_GetWindowSize(wnd, &win_w, &win_h);
+        SDL_GL_GetDrawableSize(wnd, &draw_w, &draw_h);
+        SDL_ShowCursor(SDL_DISABLE);
+        SDL_Log("[evercade] video_driver=%s window=%dx%d drawable=%dx%d",
+                SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "(null)",
+                win_w, win_h, draw_w, draw_h);
+        SDL_Log("[evercade] GL vendor='%s' renderer='%s' version='%s'",
+                glGetString(GL_VENDOR) ? (const char *) glGetString(GL_VENDOR) : "(null)",
+                glGetString(GL_RENDERER) ? (const char *) glGetString(GL_RENDERER) : "(null)",
+                glGetString(GL_VERSION) ? (const char *) glGetString(GL_VERSION) : "(null)");
+    }
+#endif
     if (dump_path && *dump_path && frame_idx == dump_frame) {
         gfx_sdl_dump_frame_ppm(dump_path);
         if (dump_exit) {

@@ -50,6 +50,13 @@ static u32 mouse_buttons = 0;
 static u32 last_mouse = VK_INVALID;
 static u32 last_joybutton = VK_INVALID;
 
+#ifdef TARGET_EVERCADE
+extern unsigned int configKeyWalk[MAX_BINDS];
+#ifdef EVERCADE_DEVICE
+extern void game_exit(void);
+#endif
+#endif
+
 static inline void controller_add_binds(const u32 mask, const u32 *btns) {
     for (u32 i = 0; i < MAX_BINDS; ++i) {
         if (btns[i] >= VK_BASE_SDL_GAMEPAD && btns[i] <= VK_BASE_SDL_GAMEPAD + VK_SIZE) {
@@ -233,11 +240,47 @@ static void controller_sdl_read(OSContPad *pad) {
     const u32 xstick = buttons_down & STICK_XMASK;
     const u32 ystick = buttons_down & STICK_YMASK;
 #ifdef TARGET_EVERCADE
-    const bool walk = joy_buttons[SDL_CONTROLLER_BUTTON_BACK];
-    int mag = walk ? 32 : 80;
-    if ((xstick == STICK_LEFT || xstick == STICK_RIGHT) && (ystick == STICK_UP || ystick == STICK_DOWN)) {
-        mag = (mag * 181) / 256;
+    static int last_num_joys = -1;
+    const int num_joys = SDL_NumJoysticks();
+    if (num_joys != last_num_joys) {
+        last_num_joys = num_joys;
+        SDL_Log("[evercade] SDL_NumJoysticks() = %d", num_joys);
+        for (int i = 0; i < num_joys; i++) {
+            char guid_str[64] = { 0 };
+            SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(i), guid_str, sizeof(guid_str));
+            SDL_Log("[evercade] joy %d: name='%s' guid=%s is_gc=%d",
+                    i,
+                    SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "(null)",
+                    guid_str,
+                    (int) SDL_IsGameController(i));
+        }
     }
+#ifdef EVERCADE_DEVICE
+    static int exit_chord_frames = 0;
+    if (joy_buttons[SDL_CONTROLLER_BUTTON_BACK] && joy_buttons[SDL_CONTROLLER_BUTTON_START]) {
+        if (++exit_chord_frames >= 45) {
+            SDL_Log("[evercade] Select+Start held for 45 frames; exiting cleanly");
+            game_exit();
+        }
+    } else {
+        exit_chord_frames = 0;
+    }
+#endif
+    bool walk = false;
+    for (u32 i = 0; i < MAX_BINDS; ++i) {
+        if (configKeyWalk[i] >= VK_BASE_SDL_GAMEPAD) {
+            const u32 btn = configKeyWalk[i] - VK_BASE_SDL_GAMEPAD;
+            if (btn < SDL_CONTROLLER_BUTTON_MAX && joy_buttons[btn]) {
+                walk = true;
+                break;
+            }
+        }
+    }
+    int radius = walk ? 26 : 74;
+    if ((xstick == STICK_LEFT || xstick == STICK_RIGHT) && (ystick == STICK_UP || ystick == STICK_DOWN)) {
+        radius = (radius * 181 + 128) / 256;
+    }
+    const int mag = radius + 6;
     if (xstick == STICK_LEFT)
         pad->stick_x = -mag;
     else if (xstick == STICK_RIGHT)

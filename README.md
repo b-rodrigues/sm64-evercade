@@ -74,8 +74,9 @@ make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK=$PWD/result -j$(nproc
 | L2 | Z (crouch / ground pound) |
 | R2 | R (camera) |
 | Start | Start (pause) |
+| Hold Select + Start (~1.5s) | Exit game |
 
-Keyboard on desktop: arrows move, X = A, C = B, Space = Z, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Controls can also be remapped in the in-game Options menu (`sm64config.txt`).
+Keyboard on desktop: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Controls can also be remapped in the in-game Options menu (`sm64config.txt`).
 
 Saves go to `$HOME/.local/share/sm64ex/sm64_save_file.bin` by default, or to the directory passed with `--savepath <dir>` (e.g. `--savepath .` or `--savepath '!'`).
 
