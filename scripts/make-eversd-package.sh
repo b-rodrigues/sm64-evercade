@@ -134,7 +134,19 @@ return "${_sm64_rc}" 2>/dev/null || exit "${_sm64_rc}"
 SH
 chmod +x "${OUT_DIR}/special/sm64.sh"
 
-# Generate EverSD artwork PNGs (sizes per EverSDK gen_images.sh)
+# Copy checked-in EverSD artwork PNGs when available, otherwise generate from PPM/placeholder
+ARTWORK_DIR="${ROOT_DIR}/artwork"
+if [ -z "${SCREENSHOT_SRC}" ] \
+    && [ -f "${ARTWORK_DIR}/sm640_1080.png" ] \
+    && [ -f "${ARTWORK_DIR}/sm640_hd.png" ] \
+    && [ -f "${ARTWORK_DIR}/sm640.png" ] \
+    && [ -f "${ARTWORK_DIR}/sm64_gamebanner.png" ]; then
+    cp -f "${ARTWORK_DIR}/sm640_1080.png" \
+          "${ARTWORK_DIR}/sm640_hd.png" \
+          "${ARTWORK_DIR}/sm640.png" \
+          "${ARTWORK_DIR}/sm64_gamebanner.png" \
+          "${OUT_DIR}/game/"
+else
 python3 - "${OUT_DIR}/game" "${SCREENSHOT_SRC}" <<'PY'
 import os, struct, sys, zlib
 
@@ -204,6 +216,7 @@ targets = [
 for name, w, h in targets:
     write_png(os.path.join(out_dir, name), w, h, make_resized(w, h))
 PY
+fi
 
 tar -C "${OUT_DIR}" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -cf - . | gzip -n > "${TAR_PATH}"
 echo "Created EverSD launch directory: ${OUT_DIR}"
