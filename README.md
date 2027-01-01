@@ -155,6 +155,12 @@ If no SDL `GameController` mapping matches a connected pad on the VS-R, the raw-
 
 Arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Standard controls can be remapped in the in-game Options menu (`sm64config.txt`); `key_walk` is configured in `sm64config.txt`.
 
-## Licensing notes
+## Licensing
 
-The Fast3D renderer sources (`src/pc/gfx/` in `sm64ex`) allow redistribution in source form only, not as binaries. Keep that in mind before distributing a built binary.
+The original code, Nix build configuration, scripts, and documentation written for this repository (`flake.nix`, `scripts/`, `README.md`, and the Evercade-specific port modifications) are licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE).
+
+All other code, tools, and assets in or referenced by this repository are **not** authored by this repository's author and remain under their respective upstream licenses and terms:
+
+- **`vendor/sm64ex`** (`sm64ex` decompilation and PC port, plus bundled tools under `vendor/sm64ex/tools/`): governed by the respective licenses and terms of `sm64ex` and its upstream contributors. In particular, the Fast3D renderer sources (`src/pc/gfx/` in `sm64ex`) allow redistribution in source form only, not as binaries—keep that in mind before distributing a built binary.
+- **`EverSDK`** (pinned via `flake.nix` / `flake.lock`, providing the `armhf` toolchain and target libraries such as `libSDL2-2.0.so.0`): governed by EverSDK's upstream license (GPLv2) and the respective licenses of the toolchain and libraries it builds.
+- **Game ROMs, extracted assets, and `artwork/`**: user-supplied Super Mario 64 ROMs (`*.z64`), extracted assets, and related game artwork remain the property of their respective copyright holders and are not covered by the GPL-3.0 license.
