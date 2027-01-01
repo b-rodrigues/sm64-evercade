@@ -20,6 +20,17 @@
 #include "segment2.h"
 #include "segment_symbols.h"
 #include "thread6.h"
+#if defined(TARGET_EVERCADE) && defined(EXT_OPTIONS_MENU)
+#include <stdbool.h>
+#include "area.h"
+#include "ingame_menu.h"
+#include "level_update.h"
+#include "options_menu.h"
+
+extern bool evercade_consume_home_button(void);
+static u8 sEvercadeHomeOpen = 0;
+static u8 sEvercadeHomeLoweredAudio = 0;
+#endif
 #include <prevent_bss_reordering.h>
 #ifdef BETTERCAMERA
 #include "bettercamera.h"
@@ -456,7 +467,17 @@ void read_controller_inputs(void) {
         osRecvMesg(&gSIEventMesgQueue, &D_80339BEC, OS_MESG_BLOCK);
         osContGetReadData(&gControllerPads[0]);
     }
+#if defined(TARGET_EVERCADE) && defined(EXT_OPTIONS_MENU)
+    if (sEvercadeHomeOpen) {
+        if (gControllers[0].controllerData != NULL) {
+            gControllers[0].controllerData->button &= VALID_BUTTONS;
+        }
+    } else {
+        run_demo_inputs();
+    }
+#else
     run_demo_inputs();
+#endif
 
     for (i = 0; i < 2; i++) {
         struct Controller *controller = &gControllers[i];
@@ -594,7 +615,66 @@ void game_loop_one_iteration(void) {
     audio_game_loop_tick();
     config_gfx_pool();
     read_controller_inputs();
+#if defined(TARGET_EVERCADE) && defined(EXT_OPTIONS_MENU)
+    {
+        bool just_opened = false;
+        if (evercade_consume_home_button() && !optmenu_is_binding()) {
+            if (sEvercadeHomeOpen) {
+                if (optmenu_open) {
+                    optmenu_toggle();
+                }
+                sEvercadeHomeOpen = 0;
+                if (sEvercadeHomeLoweredAudio) {
+                    raise_background_noise(1);
+                    sEvercadeHomeLoweredAudio = 0;
+                }
+                gPlayer1Controller->buttonPressed = 0;
+                gPlayer3Controller->buttonPressed = 0;
+            } else if (sCurrPlayMode == 2) {
+                optmenu_toggle();
+            } else {
+                sEvercadeHomeOpen = 1;
+                sEvercadeHomeLoweredAudio = 1;
+                lower_background_noise(1);
+                cancel_rumble();
+                if (!optmenu_open) {
+                    optmenu_toggle();
+                }
+                gPlayer1Controller->buttonPressed = 0;
+                gPlayer3Controller->buttonPressed = 0;
+                just_opened = true;
+            }
+        }
+
+        if (sEvercadeHomeOpen) {
+            if (!just_opened) {
+                optmenu_check_buttons();
+            }
+            if (!optmenu_open) {
+                sEvercadeHomeOpen = 0;
+                if (sEvercadeHomeLoweredAudio) {
+                    raise_background_noise(1);
+                    sEvercadeHomeLoweredAudio = 0;
+                }
+                gPlayer1Controller->buttonPressed = 0;
+                gPlayer3Controller->buttonPressed = 0;
+                levelCommandAddr = level_script_execute(levelCommandAddr);
+            } else {
+                init_render_image();
+                render_game_frozen();
+                create_dl_ortho_matrix();
+                shade_screen();
+                optmenu_draw();
+                end_master_display_list();
+                alloc_display_list(0);
+            }
+        } else {
+            levelCommandAddr = level_script_execute(levelCommandAddr);
+        }
+    }
+#else
     levelCommandAddr = level_script_execute(levelCommandAddr);
+#endif
     display_and_vsync();
 
     // when debug info is enabled, print the "BUF %d" information.

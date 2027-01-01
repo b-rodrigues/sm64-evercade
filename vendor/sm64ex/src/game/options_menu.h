@@ -8,4 +8,8 @@ void optmenu_check_buttons(void);
 
 extern u8 optmenu_open;
 
+#ifdef TARGET_EVERCADE
+u8 optmenu_is_binding(void);
+#endif
+
 #endif // OPTIONS_MENU_H

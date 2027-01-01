@@ -60,6 +60,7 @@ static const u8 menuStr[][32] = {
     { TEXT_OPT_AUDIO },
     { TEXT_EXIT_GAME },
     { TEXT_OPT_CHEATS },
+    { TEXT_OPT_RESUME },
 };
 
 static const u8 optsCameraStr[][32] = {
@@ -206,6 +207,12 @@ static void optmenu_act_exit(UNUSED struct Option *self, s32 arg) {
     if (!arg) game_exit(); // only exit on A press and not directions
 }
 
+#ifdef TARGET_EVERCADE
+static void optmenu_act_resume(UNUSED struct Option *self, s32 arg) {
+    if (!arg) optmenu_toggle();
+}
+#endif
+
 static void optvideo_reset_window(UNUSED struct Option *self, s32 arg) {
     if (!arg) {
         // Restrict reset to A press and not directions
@@ -298,13 +305,19 @@ static struct SubMenu menuCheats   = DEF_SUBMENU( menuStr[6], optsCheats );
 /* main options menu definition */
 
 static struct Option optsMain[] = {
+#ifdef TARGET_EVERCADE
+    DEF_OPT_BUTTON ( menuStr[7], optmenu_act_resume ),
+    DEF_OPT_BUTTON ( menuStr[5], optmenu_act_exit ),
+#endif
 #ifdef BETTERCAMERA
     DEF_OPT_SUBMENU( menuStr[1], &menuCamera ),
 #endif
     DEF_OPT_SUBMENU( menuStr[2], &menuControls ),
     DEF_OPT_SUBMENU( menuStr[3], &menuVideo ),
     DEF_OPT_SUBMENU( menuStr[4], &menuAudio ),
+#ifndef TARGET_EVERCADE
     DEF_OPT_BUTTON ( menuStr[5], optmenu_act_exit ),
+#endif
     // NOTE: always keep cheats the last option here because of the half-assed way I toggle them
     DEF_OPT_SUBMENU( menuStr[6], &menuCheats )
 };
@@ -506,6 +519,10 @@ void optmenu_toggle(void) {
             }
         }
 
+#ifdef TARGET_EVERCADE
+        menuMain.select = 0;
+        menuMain.scroll = 0;
+#endif
         currentMenu = &menuMain;
         optmenu_open = 1;
         /* Resets l_counter to 0 every time the options menu is open */
@@ -628,5 +645,11 @@ void optmenu_check_buttons(void) {
         optmenu_option_timer = 0;
     }
 }
+
+#ifdef TARGET_EVERCADE
+u8 optmenu_is_binding(void) {
+    return optmenu_binding;
+}
+#endif
 
 #endif // EXT_OPTIONS_MENU

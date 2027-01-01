@@ -75,8 +75,9 @@ make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK=$PWD/result -j$(nproc
 | R2 | R (camera) |
 | Start | Start (pause) |
 | Hold Select + Start (~1.5s) | Exit game (pauses briefly before exiting) |
+| Home / Menu | Open in-game menu (Resume, Exit Game, Controls, Display, Sound) |
 
-If no SDL `GameController` mapping matches the pad on the VS-R, the raw-joystick fallback logs all detected joysticks and inputs to `special/sm64/sm64.log`, and holding any two buttons for ~2s exits the game.
+Logging to `special/sm64/sm64.log` is off by default; create an empty `special/sm64/debug` file on the SD card to enable it. If no SDL `GameController` mapping matches the pad on the VS-R, the raw-joystick fallback logs detected joysticks and inputs when debug logging is enabled, and holding any two buttons for ~2s exits the game.
 
 Keyboard on desktop: arrows move, X = A, C = B, Space = Z, E = R, Q = L, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Standard controls can be remapped in the in-game Options menu (`sm64config.txt`); `key_walk` is configured in `sm64config.txt`.
 

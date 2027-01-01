@@ -423,3 +423,33 @@ void render_game(void) {
     D_8032CE74 = NULL;
     D_8032CE78 = 0;
 }
+
+#ifdef TARGET_EVERCADE
+void render_game_frozen(void) {
+    if (gCurrentArea != NULL && !gWarpTransition.pauseRendering) {
+        struct Controller saved[3];
+        for (s32 i = 0; i < 3; i++) {
+            saved[i] = gControllers[i];
+            gControllers[i].rawStickX = 0;
+            gControllers[i].rawStickY = 0;
+            gControllers[i].stickX = 0.0f;
+            gControllers[i].stickY = 0.0f;
+            gControllers[i].stickMag = 0.0f;
+            gControllers[i].buttonDown = 0;
+            gControllers[i].buttonPressed = 0;
+            gControllers[i].extStickX = 0;
+            gControllers[i].extStickY = 0;
+        }
+        geo_process_root(gCurrentArea->unk04, D_8032CE74, D_8032CE78, gFBSetColor);
+        for (s32 i = 0; i < 3; i++) {
+            gControllers[i] = saved[i];
+        }
+    } else {
+        clear_frame_buffer(gWarpTransFBSetColor);
+    }
+
+    gSPViewport(gDisplayListHead++, VIRTUAL_TO_PHYSICAL(&D_8032CF00));
+    gDPSetScissor(gDisplayListHead++, G_SC_NON_INTERLACE, 0, BORDER_HEIGHT, SCREEN_WIDTH,
+                  SCREEN_HEIGHT - BORDER_HEIGHT);
+}
+#endif

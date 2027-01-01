@@ -72,6 +72,16 @@ static u32 last_joybutton = VK_INVALID;
 
 #ifdef TARGET_EVERCADE
 extern unsigned int configKeyWalk[MAX_BINDS];
+static bool prev_guide_btn = false;
+static bool evercade_home_pending = false;
+
+bool evercade_consume_home_button(void) {
+    if (evercade_home_pending) {
+        evercade_home_pending = false;
+        return true;
+    }
+    return false;
+}
 #ifdef EVERCADE_DEVICE
 extern void game_exit(void);
 #endif
@@ -331,6 +341,9 @@ static void controller_sdl_read(OSContPad *pad) {
         SDL_GameControllerClose(sdl_cntrl);
         sdl_cntrl = NULL;
         sdl_haptic = NULL;
+#ifdef TARGET_EVERCADE
+        prev_guide_btn = false;
+#endif
     }
 
     if (sdl_cntrl == NULL) {
@@ -378,6 +391,16 @@ static void controller_sdl_read(OSContPad *pad) {
 
     for (u32 i = 0; i < SDL_CONTROLLER_BUTTON_MAX; ++i) {
         const bool new = SDL_GameControllerGetButton(sdl_cntrl, i);
+#ifdef TARGET_EVERCADE
+        if (i == SDL_CONTROLLER_BUTTON_GUIDE) {
+            joy_buttons[i] = new;
+            if (new && !prev_guide_btn) {
+                evercade_home_pending = true;
+            }
+            prev_guide_btn = new;
+            continue;
+        }
+#endif
         update_button(i, new);
     }
 
@@ -509,6 +532,8 @@ static void controller_sdl_shutdown(void) {
     if (SDL_WasInit(SDL_INIT_GAMECONTROLLER)) {
 #ifdef TARGET_EVERCADE
         evercade_close_all_raw_joys();
+        prev_guide_btn = false;
+        evercade_home_pending = false;
 #endif
         if (sdl_cntrl) {
             SDL_GameControllerClose(sdl_cntrl);
