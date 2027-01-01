@@ -58,14 +58,14 @@ unsigned int configEnvVolume = MAX_VOLUME;
 // Keyboard mappings (VK_ values, by default keyboard/gamepad/mouse)
 #ifdef TARGET_EVERCADE
 unsigned int configKeyA[MAX_BINDS]          = { 0x002D,   0x1000,     0x1103     };
-unsigned int configKeyB[MAX_BINDS]          = { 0x002E,   0x1001,     0x1101     };
+unsigned int configKeyB[MAX_BINDS]          = { 0x002E,   0x1002,     0x1101     };
 unsigned int configKeyStart[MAX_BINDS]      = { 0x001C,   0x1006,     VK_INVALID };
-unsigned int configKeyL[MAX_BINDS]          = { 0x0010,   0x1004,     0x1104     };
-unsigned int configKeyR[MAX_BINDS]          = { 0x0012,   VK_INVALID, VK_INVALID };
+unsigned int configKeyL[MAX_BINDS]          = { 0x0010,   VK_INVALID, 0x1104     };
+unsigned int configKeyR[MAX_BINDS]          = { 0x0012,   0x101B,     VK_INVALID };
 unsigned int configKeyZ[MAX_BINDS]          = { 0x0039,   0x101A,     VK_INVALID };
 unsigned int configKeyCUp[MAX_BINDS]        = { 0x0017,   0x1003,     VK_INVALID };
-unsigned int configKeyCDown[MAX_BINDS]      = { 0x0025,   0x1009,     VK_INVALID };
-unsigned int configKeyCLeft[MAX_BINDS]      = { 0x0024,   0x1002,     VK_INVALID };
+unsigned int configKeyCDown[MAX_BINDS]      = { 0x0025,   0x1001,     VK_INVALID };
+unsigned int configKeyCLeft[MAX_BINDS]      = { 0x0024,   0x1009,     VK_INVALID };
 unsigned int configKeyCRight[MAX_BINDS]     = { 0x0026,   0x100A,     VK_INVALID };
 unsigned int configKeyStickUp[MAX_BINDS]    = { 0x0148,   0x100B,     VK_INVALID };
 unsigned int configKeyStickDown[MAX_BINDS]  = { 0x0150,   0x100C,     VK_INVALID };

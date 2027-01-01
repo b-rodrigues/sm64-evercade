@@ -42,16 +42,16 @@ cat > "${OUT_DIR}/game/sm64.json" <<'JSON'
     "romDescription": "Native Super Mario 64 port (sm64ex) for Evercade VS-R.",
     "romMapping": {
         "a": "A (Jump)",
-        "b": "B (Attack)",
-        "x": "C-Left",
+        "b": "C-Down",
+        "x": "B (Attack)",
         "y": "C-Up",
         "dpad": "Move",
-        "select": "L",
+        "select": "Walk",
         "start": "Start",
-        "l1": "C-Down",
+        "l1": "C-Left",
         "l2": "Z",
         "r1": "C-Right",
-        "r2": "Walk"
+        "r2": "R"
     }
 }
 JSON

@@ -64,11 +64,15 @@ make -C vendor/sm64ex TARGET_EVERCADE=1 EVERCADE=1 EVERSDK=$PWD/result -j$(nproc
 | VS-R | Game |
 |---|---|
 | D-pad | Move (full run) |
-| Hold R2 | Walk |
+| Hold Select | Walk |
 | A | A (jump) |
-| B | B (attack / dive) |
+| X | B (attack / dive) |
+| Y | C-up |
+| B | C-down |
+| L1 | C-left |
+| R1 | C-right |
 | L2 | Z (crouch / ground pound) |
-| X / Y / L1 / R1 | C-left / C-up / C-down / C-right |
+| R2 | R (camera) |
 | Start | Start (pause) |
 
 Keyboard on desktop: arrows move, X = A, C = B, Space = Z, I/K/J/L = C buttons, Enter = Start, left Shift = walk. Controls can also be remapped in the in-game Options menu (`sm64config.txt`).

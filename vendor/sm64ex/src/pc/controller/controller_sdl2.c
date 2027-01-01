@@ -233,7 +233,7 @@ static void controller_sdl_read(OSContPad *pad) {
     const u32 xstick = buttons_down & STICK_XMASK;
     const u32 ystick = buttons_down & STICK_YMASK;
 #ifdef TARGET_EVERCADE
-    const bool walk = joy_buttons[VK_RTRIGGER - VK_BASE_SDL_GAMEPAD];
+    const bool walk = joy_buttons[SDL_CONTROLLER_BUTTON_BACK];
     int mag = walk ? 32 : 80;
     if ((xstick == STICK_LEFT || xstick == STICK_RIGHT) && (ystick == STICK_UP || ystick == STICK_DOWN)) {
         mag = (mag * 181) / 256;
